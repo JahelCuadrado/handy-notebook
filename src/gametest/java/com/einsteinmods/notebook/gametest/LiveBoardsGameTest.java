@@ -153,8 +153,10 @@ public final class LiveBoardsGameTest {
         alex,
         new LiveRequest.Create(1, List.of(guest(bea, LiveRole.EDIT), guest(carl, LiveRole.VIEW))),
         board());
+    // A quick disk may have answered already, but never before the file is there.
     helper.assertTrue(
-        world.got(alex, LiveUpdate.Created.class).isEmpty(), "not confirmed before it is on disk");
+        world.got(alex, LiveUpdate.Created.class).isEmpty() || Files.exists(world.boards.file()),
+        "not confirmed before it is on disk");
 
     helper
         .startSequence()
