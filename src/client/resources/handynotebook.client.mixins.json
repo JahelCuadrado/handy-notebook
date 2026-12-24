@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "package": "com.einsteinmods.notebook.client.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "BookEditScreenMixin",
+    "LocalPlayerMixin",
+    "ScreenshotMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "overwrites": {
+    "requireAnnotations": true
+  }
+}

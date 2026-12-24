@@ -1,0 +1,138 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	id 'com.diffplug.spotless' version "${spotless_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+	archivesName = project.archives_base_name
+}
+
+// Pure-Java core (model, JSON file, layout maths) and the share relay (network/, server/) in main,
+// everything with Minecraft client types in the client source set, so main loads on a server.
+loom {
+	splitEnvironmentSourceSets()
+
+	mods {
+		"handynotebook" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "handynotebook-gametest"
+		enableGameTests = true
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
+// Client GameTests open a real game window: start it muted, small and capped at 30 FPS, so it
+// stays light while the machine is in use. The run directory is cleared before each run
+// (deleteGameTestRunDir), so the options are written right before launch. Not part of `build`:
+// run ./gradlew runClientGameTest.
+loom.runs.matching { it.name == "clientGameTest" }.configureEach {
+	programArgs "--width", "427", "--height", "240"
+}
+
+// Dev-only recording of the mod page's clips, never part of `build` or the jar: with
+// recordDemoGifs the client GameTest run only records (the other tests skip), in a bigger window,
+// one screenshot per frame; img2webp then makes the clips in docs/media.
+//   ./gradlew --no-daemon recordDemoGifs
+def recordingDemo = gradle.startParameter.taskNames.any { it.endsWith("recordDemoGifs") }
+def demoFramesDir = layout.buildDirectory.dir("demo-frames").get().asFile.absolutePath
+
+if (recordingDemo) {
+	loom.runs.matching { it.name == "clientGameTest" }.configureEach {
+		programArgs "--width", "1120", "--height", "630", "--username", "Steve"
+		vmArg "-Dnotebook.demoFramesDir=${demoFramesDir}"
+	}
+}
+
+tasks.named("runClientGameTest") {
+	def optionsFile = file("build/run/clientGameTest/options.txt")
+	def options = recordingDemo
+			? "soundCategory_master:0.0\nmaxFps:30\nrenderDistance:12\nlang:en_us\nguiScale:2\n"
+			: "soundCategory_master:0.0\nmaxFps:30\nrenderDistance:2\n"
+	def frames = file(demoFramesDir)
+	doFirst {
+		optionsFile.parentFile.mkdirs()
+		optionsFile.text = options
+		if (recordingDemo) {
+			frames.deleteDir()
+		}
+	}
+}
+
+tasks.register("recordDemoGifs", Exec) {
+	description = "Records the mod page's clips (dev only)."
+	dependsOn "runClientGameTest"
+	def mediaDir = file("docs/media").absolutePath
+	def script = file("src/gametest/encode-demo-gifs.sh").absolutePath
+	commandLine "sh", script, demoFramesDir, mediaDir
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	testImplementation "net.fabricmc:fabric-loader-junit:${project.loader_version}"
+	testImplementation platform("org.junit:junit-bom:${project.junit_version}")
+	testImplementation "org.junit.jupiter:junit-jupiter"
+	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(25)
+	}
+	withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 25
+	options.encoding = "UTF-8"
+	// Line numbers stay for crash reports; local variable tables only serve debuggers.
+	options.debugOptions.debugLevel = "source,lines"
+	options.compilerArgs.addAll(["-Xlint:all,-processing,-classfile,-serial", "-Werror"])
+}
+
+test {
+	useJUnitPlatform()
+}
+
+jar {
+	def projectName = project.name
+	inputs.property "projectName", projectName
+
+	from("LICENSE") {
+		rename { "${it}_$projectName" }
+	}
+}
+
+spotless {
+	java {
+		target "src/*/java/**/*.java"
+		// 1.36.1: newest version compatible with Spotless 8.10.4 (1.37.0 fails with NoSuchMethodError).
+		googleJavaFormat("1.36.1")
+		removeUnusedImports()
+		trimTrailingWhitespace()
+		endWithNewline()
+	}
+}

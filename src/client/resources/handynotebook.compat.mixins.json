@@ -1,0 +1,11 @@
+{
+  "required": false,
+  "package": "com.einsteinmods.notebook.client.compat.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "ScribbleBookEditScreenMixin"
+  ],
+  "overwrites": {
+    "requireAnnotations": true
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "id": "handynotebook",
+  "version": "${version}",
+  "name": "Handy Notebook",
+  "description": "A notebook for each world: plan builds on boards, pin sticky notes, save coordinates and share it all with your friends, live.",
+  "authors": [
+    "Jahel Cuadrado"
+  ],
+  "contact": {
+    "homepage": "https://github.com/JahelCuadrado/handy-notebook",
+    "sources": "https://github.com/JahelCuadrado/handy-notebook",
+    "issues": "https://github.com/JahelCuadrado/handy-notebook/issues"
+  },
+  "license": "MIT",
+  "icon": "assets/handynotebook/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.einsteinmods.notebook.NotebookMod"
+    ],
+    "client": [
+      "com.einsteinmods.notebook.client.NotebookClient"
+    ]
+  },
+  "mixins": [
+    {
+      "config": "handynotebook.client.mixins.json",
+      "environment": "client"
+    },
+    {
+      "config": "handynotebook.compat.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

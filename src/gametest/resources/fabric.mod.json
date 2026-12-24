@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "handynotebook-gametest",
+  "version": "0.1.0",
+  "name": "Notebook GameTests",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-gametest": [
+      "com.einsteinmods.notebook.gametest.ShareRelayGameTest",
+      "com.einsteinmods.notebook.gametest.LiveBoardsGameTest"
+    ],
+    "fabric-client-gametest": [
+      "com.einsteinmods.notebook.gametest.DemoGifsClientGameTest",
+      "com.einsteinmods.notebook.gametest.QuickPlacesClientGameTest",
+      "com.einsteinmods.notebook.gametest.OwnNotebookClientGameTest",
+      "com.einsteinmods.notebook.gametest.LiveBoardsClientGameTest",
+      "com.einsteinmods.notebook.gametest.NotebookClientGameTest"
+    ]
+  }
+}

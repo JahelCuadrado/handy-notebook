@@ -1,0 +1,22 @@
+{
+  "model": {
+    "type": "minecraft:condition",
+    "property": "minecraft:component",
+    "predicate": "minecraft:writable_book_content",
+    "value": {
+      "pages": {
+        "contains": [
+          "[Handy Notebook]\n\nWork notebook: with the Handy Notebook mod it opens your boards, notes and places.\n\nCuaderno de trabajo: con el mod Handy Notebook abre tus tableros, notas y lugares."
+        ]
+      }
+    },
+    "on_true": {
+      "type": "minecraft:model",
+      "model": "handynotebook:item/work_notebook"
+    },
+    "on_false": {
+      "type": "minecraft:model",
+      "model": "minecraft:item/writable_book"
+    }
+  }
+}
