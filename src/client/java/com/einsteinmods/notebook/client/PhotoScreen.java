@@ -19,7 +19,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
@@ -231,12 +231,11 @@ public final class PhotoScreen extends PaperScreen {
   }
 
   @Override
-  public void extractRenderState(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-    super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+  public void extractRenderState(GuiGraphicsExtractor graphics) {
+    super.extractRenderState(graphics);
     BookLook.centred(graphics, font, caption, width / 2, TITLE_Y, BookLook.titleInk());
     int middleY = TOP + FRAME + roomHeight() / 2;
-    DynamicTexture texture = photos.opened();
+    TextureResources texture = photos.opened();
     if (texture == null) {
       BookLook.centred(
           graphics,
@@ -248,8 +247,8 @@ public final class PhotoScreen extends PaperScreen {
       return;
     }
     int scale = minecraft.getWindow().getGuiScale();
-    int photoWidth = Math.max(1, texture.getTexture().getWidth(0) / scale);
-    int photoHeight = Math.max(1, texture.getTexture().getHeight(0) / scale);
+    int photoWidth = Math.max(1, texture.texture().getWidth(0) / scale);
+    int photoHeight = Math.max(1, texture.texture().getHeight(0) / scale);
     int left = (width - photoWidth) / 2;
     int top = middleY - photoHeight / 2;
     BookLook.slip(
@@ -261,8 +260,8 @@ public final class PhotoScreen extends PaperScreen {
         index,
         false);
     graphics.blit(
-        texture.getTextureView(),
-        texture.getSampler(),
+        texture.textureView(),
+        texture.sampler(),
         left,
         top,
         left + photoWidth,

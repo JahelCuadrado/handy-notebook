@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.util.Util;
 import org.jspecify.annotations.Nullable;
 
@@ -37,7 +37,7 @@ final class Photos {
 
   /** A picture: asked for, there, or impossible to read. */
   private static final class Copy {
-    private @Nullable DynamicTexture texture;
+    private @Nullable TextureResources texture;
     private boolean failed;
     private long bytes;
     private long drawn;
@@ -133,7 +133,7 @@ final class Photos {
    * A small copy to draw in this frame, or null while it loads or when it cannot be read. Allocates
    * only when it starts loading one.
    */
-  @Nullable DynamicTexture copy(Minecraft minecraft, Picture photo) {
+  @Nullable TextureResources copy(Minecraft minecraft, Picture photo) {
     Copy copy = copies.get(photo);
     if (copy != null) {
       copy.drawn = frame;
@@ -182,7 +182,7 @@ final class Photos {
       return;
     }
     copy.bytes = (long) image.getWidth() * image.getHeight() * BYTES_PER_PIXEL;
-    copy.texture = new DynamicTexture(() -> "Notebook photo", image);
+    copy.texture = TextureResources.from2dImage(() -> "Notebook photo", image);
     // It is on the graphics card now. The texture closes it again, which does nothing.
     image.close();
   }
@@ -224,7 +224,7 @@ final class Photos {
   }
 
   /** The picture open, or null while it loads or when it cannot be read. */
-  @Nullable DynamicTexture opened() {
+  @Nullable TextureResources opened() {
     Copy now = open;
     return now == null ? null : now.texture;
   }
@@ -262,7 +262,7 @@ final class Photos {
   }
 
   private static void close(Copy copy) {
-    DynamicTexture texture = copy.texture;
+    TextureResources texture = copy.texture;
     copy.texture = null;
     if (texture != null) {
       texture.close();

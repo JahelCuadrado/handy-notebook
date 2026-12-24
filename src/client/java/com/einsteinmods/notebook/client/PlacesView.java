@@ -15,9 +15,9 @@ import java.util.Objects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.data.AtlasIds;
 import net.minecraft.network.chat.CommonComponents;
@@ -617,7 +617,7 @@ final class PlacesView implements SectionView {
       int iconTop = top + TILE_ICON_TOP;
       if (icons[tile].isEmpty()) {
         graphics.blitSprite(
-            RenderPipelines.GUI_TEXTURED,
+            GuiPipeline.TEXTURED,
             noIcon,
             iconLeft,
             iconTop,

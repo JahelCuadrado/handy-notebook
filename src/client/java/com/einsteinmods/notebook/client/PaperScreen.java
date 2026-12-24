@@ -15,10 +15,9 @@ abstract class PaperScreen extends Screen {
 
   /** The world's subtitles still show, as in vanilla. */
   @Override
-  public void extractBackground(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+  public void extractBackground(GuiGraphicsExtractor graphics) {
     if (!BookLook.isBook()) {
-      super.extractBackground(graphics, mouseX, mouseY, partialTick);
+      super.extractBackground(graphics);
       return;
     }
     BookLook.sheet(graphics, width, height);

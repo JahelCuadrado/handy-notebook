@@ -15,7 +15,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import org.jspecify.annotations.Nullable;
@@ -244,11 +244,11 @@ final class PhotosView implements SectionView {
 
   private void extractPhoto(
       Minecraft minecraft, GuiGraphicsExtractor graphics, Picture photo, int x, int y) {
-    DynamicTexture texture = photos.copy(minecraft, photo);
+    TextureResources texture = photos.copy(minecraft, photo);
     if (texture != null) {
       graphics.blit(
-          texture.getTextureView(),
-          texture.getSampler(),
+          texture.textureView(),
+          texture.sampler(),
           x,
           y,
           x + photoWidth,

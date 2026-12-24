@@ -3,13 +3,13 @@ package com.einsteinmods.notebook.client;
 import com.einsteinmods.notebook.core.Look;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.WidgetSprites;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The notebook's look: an open leather book with light or dark pages, or plain panels like
@@ -324,7 +324,7 @@ final class BookLook {
   }
 
   private static void cover(GuiGraphicsExtractor graphics, int width, int height) {
-    graphics.blitSprite(RenderPipelines.GUI_TEXTURED, pages.cover, 0, 0, width, height);
+    graphics.blitSprite(GuiPipeline.TEXTURED, pages.cover, 0, 0, width, height);
   }
 
   /**
@@ -361,15 +361,11 @@ final class BookLook {
   }
 
   /** {@link #field} for a vanilla text area made without its own background; drawn before it. */
-  static Renderable fieldBehind(AbstractWidget area) {
-    return (graphics, mouseX, mouseY, partialTick) ->
-        field(
-            graphics,
-            area.getX(),
-            area.getY(),
-            area.getRight(),
-            area.getBottom(),
-            area.isFocused());
+  static void fieldBehind(GuiGraphicsExtractor graphics, @Nullable AbstractWidget area) {
+    if (area != null) {
+      field(
+          graphics, area.getX(), area.getY(), area.getRight(), area.getBottom(), area.isFocused());
+    }
   }
 
   /** The turned-up corner of a note, which ends at {@code right} and {@code bottom}. */
@@ -398,7 +394,7 @@ final class BookLook {
       return;
     }
     graphics.blitSprite(
-        RenderPipelines.GUI_TEXTURED,
+        GuiPipeline.TEXTURED,
         BOOKMARK,
         x,
         y + (rowHeight - BOOKMARK_HEIGHT) / 2,
@@ -412,8 +408,7 @@ final class BookLook {
       graphics.fill(x, y, x + width, y + height, PANEL);
       return;
     }
-    graphics.blitSprite(
-        RenderPipelines.GUI_TEXTURED, pages.column, x, y, width + PAPER_SHADOW, height);
+    graphics.blitSprite(GuiPipeline.TEXTURED, pages.column, x, y, width + PAPER_SHADOW, height);
   }
 
   /** What notes are stuck on: a sheet with a grid of dots, or planks; it moves with the view. */
@@ -542,7 +537,7 @@ final class BookLook {
       int textureHeight,
       int tint) {
     graphics.blit(
-        RenderPipelines.GUI_TEXTURED,
+        GuiPipeline.TEXTURED,
         texture,
         x,
         y,

@@ -26,10 +26,9 @@ final class PaperConfirmScreen extends ConfirmScreen {
   }
 
   @Override
-  public void extractBackground(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+  public void extractBackground(GuiGraphicsExtractor graphics) {
     if (!BookLook.isBook()) {
-      super.extractBackground(graphics, mouseX, mouseY, partialTick);
+      super.extractBackground(graphics);
       return;
     }
     BookLook.sheet(graphics, width, height);

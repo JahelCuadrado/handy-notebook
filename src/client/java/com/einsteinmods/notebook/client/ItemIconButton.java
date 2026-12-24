@@ -56,8 +56,7 @@ final class ItemIconButton extends Button {
   }
 
   @Override
-  protected void extractContents(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+  protected void extractContents(GuiGraphicsExtractor graphics) {
     if (paper && BookLook.isBook()) {
       PaperButton.extractPaper(graphics, this);
     } else {

@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
@@ -188,7 +188,7 @@ final class LiveCursors {
       if (x < left || x >= right || y < (target.header() ? top : listTop) || y >= listBottom) {
         continue;
       }
-      graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SPRITE, x, y, WIDTH, HEIGHT, cursor.color);
+      graphics.blitSprite(GuiPipeline.TEXTURED, SPRITE, x, y, WIDTH, HEIGHT, cursor.color);
       int nameX = x + NAME_X;
       int nameY = y + NAME_Y;
       graphics.fill(

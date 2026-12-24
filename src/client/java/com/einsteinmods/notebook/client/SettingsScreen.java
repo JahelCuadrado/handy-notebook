@@ -151,9 +151,8 @@ public final class SettingsScreen extends PaperScreen {
   }
 
   @Override
-  public void extractRenderState(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-    super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+  public void extractRenderState(GuiGraphicsExtractor graphics) {
+    super.extractRenderState(graphics);
     BookLook.centred(graphics, font, title, width / 2, top - TITLE_OFFSET, BookLook.titleInk());
   }
 }

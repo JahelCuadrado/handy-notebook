@@ -7,6 +7,7 @@ import java.util.Objects;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.CommonColors;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -45,8 +46,8 @@ final class Looks {
       // Every Dye is named like a vanilla DyeColor (checked by the client GameTest); White is only
       // the fallback byName asks for.
       colors[dye.ordinal()] =
-          Objects.requireNonNull(DyeColor.byName(dye.id(), DyeColor.WHITE))
-              .getTextureDiffuseColor();
+          CommonColors.TEXTURE_TINT_COLORS.pick(
+              Objects.requireNonNull(DyeColor.byName(dye.id(), DyeColor.WHITE)));
     }
     return colors;
   }

@@ -8,18 +8,6 @@
 
 <br>
 
-<img src="docs/media/dark-pages.webp" alt="Dark mode: the same book with dark pages" width="100%">
-
-**Dark mode: the same book with dark pages**
-
-<br>
-
-<img src="docs/media/plain-look.webp" alt="Not a fan of the book? Switch to panels like the game's own menus" width="100%">
-
-**Not a fan of the book? Switch to panels like the game's own menus**
-
-<br>
-
 <img src="docs/media/plan-your-builds.webp" alt="Plan your builds: add cards, tick them off, drag them along" width="100%">
 
 **Plan your builds: add cards, tick them off, drag them along**
@@ -29,6 +17,12 @@
 <img src="docs/media/sticky-notes.webp" alt="Pin a quick note before you forget it" width="100%">
 
 **Pin a quick note before you forget it**
+
+<br>
+
+<img src="docs/media/together.webp" alt="Work on the same board with your friends, live" width="100%">
+
+**Work on the same board with your friends, live**
 
 <br>
 
@@ -44,15 +38,21 @@
 
 <br>
 
-<img src="docs/media/together.webp" alt="Work on the same board with your friends, live" width="100%">
-
-**Work on the same board with your friends, live**
-
-<br>
-
 <img src="docs/media/shared-album.webp" alt="Take a screenshot and drop it in an album you share" width="100%">
 
 **Take a screenshot and drop it in an album you share**
+
+<br>
+
+<img src="docs/media/dark-pages.webp" alt="Dark mode: the same book with dark pages" width="100%">
+
+**Dark mode: the same book with dark pages**
+
+<br>
+
+<img src="docs/media/plain-look.webp" alt="Not a fan of the book? Switch to panels like the game's own menus" width="100%">
+
+**Not a fan of the book? Switch to panels like the game's own menus**
 
 <br>
 
@@ -93,7 +93,7 @@ Playing with friends? Share a board and everyone moves the same cards, live.
 - Languages: 17, including English, Español, Deutsch, Français, Português, 日本語 and 中文.
 
 ## Requirements
-Minecraft 26.3 · Fabric Loader 0.19.5+ · Fabric API · Java 25.
+Minecraft 26.3 or 26.4 · Fabric Loader 0.19.5+ (0.20.1+ on 26.4) · Fabric API · Java 25.
 
 ## License
 MIT

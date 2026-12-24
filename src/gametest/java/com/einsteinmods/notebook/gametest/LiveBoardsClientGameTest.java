@@ -1162,7 +1162,7 @@ public final class LiveBoardsClientGameTest implements FabricClientGameTest {
                   client.gui.screen().children().stream()
                       .filter(PaperCheckbox.class::isInstance)
                       .map(PaperCheckbox.class::cast)
-                      .filter(each -> each.visible)
+                      .filter(each -> each.isVisible())
                       .toList()
                       .get(row);
               return new int[] {box.getX() + 5, box.getY() + box.getHeight() / 2};

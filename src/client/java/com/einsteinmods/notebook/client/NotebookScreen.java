@@ -817,10 +817,9 @@ public final class NotebookScreen extends Screen {
    * keeps the world.
    */
   @Override
-  public void extractBackground(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+  public void extractBackground(GuiGraphicsExtractor graphics) {
     if (!BookLook.isBook()) {
-      super.extractBackground(graphics, mouseX, mouseY, partialTick);
+      super.extractBackground(graphics);
       BookLook.book(graphics, width, height, FOLD);
       return;
     }
@@ -829,8 +828,9 @@ public final class NotebookScreen extends Screen {
   }
 
   @Override
-  public void extractRenderState(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+  public void extractRenderState(GuiGraphicsExtractor graphics) {
+    int mouseX = graphics.mouseX();
+    int mouseY = graphics.mouseY();
     spot.update();
     SectionView view = view();
     boolean drag = view.dragging();
@@ -839,7 +839,11 @@ public final class NotebookScreen extends Screen {
     extractSidebar(graphics, hoverX, hoverY);
     view.extract(graphics, hoverX, hoverY);
     extractHint(graphics);
-    super.extractRenderState(graphics, hoverX, hoverY, partialTick);
+    if (drag) {
+      graphics.extractWithoutMouse(() -> super.extractRenderState(graphics));
+    } else {
+      super.extractRenderState(graphics);
+    }
     if (section == Section.BOARDS) {
       boardView.extractCursors(graphics, mouseX, mouseY, settings.liveCursors());
     }

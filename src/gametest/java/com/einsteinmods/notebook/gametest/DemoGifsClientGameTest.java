@@ -799,8 +799,12 @@ public final class DemoGifsClientGameTest implements FabricClientGameTest {
             client -> {
               Window window = client.getWindow();
               return new double[] {
-                client.mouseHandler.xpos(),
-                client.mouseHandler.ypos(),
+                client.mouseHandler.getScaledXPos(window)
+                    * window.getScreenWidth()
+                    / window.getGuiScaledWidth(),
+                client.mouseHandler.getScaledYPos(window)
+                    * window.getScreenHeight()
+                    / window.getGuiScaledHeight(),
                 (gui[0] + 0.5) * window.getScreenWidth() / window.getGuiScaledWidth(),
                 (gui[1] + 0.5) * window.getScreenHeight() / window.getGuiScaledHeight()
               };
@@ -821,8 +825,9 @@ public final class DemoGifsClientGameTest implements FabricClientGameTest {
   }
 
   /** The recorded pointer: an arrow at the mouse, over everything the screen drew. */
-  private static void drawCursor(
-      Screen screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+  private static void drawCursor(Screen screen, GuiGraphicsExtractor graphics) {
+    int mouseX = graphics.mouseX();
+    int mouseY = graphics.mouseY();
     if (!cursorShown) {
       return;
     }

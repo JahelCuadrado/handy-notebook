@@ -52,11 +52,10 @@ public final class PaperCheckbox extends AbstractButton {
   }
 
   @Override
-  protected void extractContents(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+  protected void extractContents(GuiGraphicsExtractor graphics) {
     int x = getX();
     int y = getY();
-    BookLook.field(graphics, x, y, x + SIZE, y + SIZE, active && isHoveredOrFocused());
+    BookLook.field(graphics, x, y, x + SIZE, y + SIZE, active && isHighlighted());
     if (ticked) {
       graphics.fill(
           x + MARK_INSET,

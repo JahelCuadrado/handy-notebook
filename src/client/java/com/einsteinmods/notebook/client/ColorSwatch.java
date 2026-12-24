@@ -81,8 +81,7 @@ final class ColorSwatch extends Button {
   }
 
   @Override
-  protected void extractContents(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+  protected void extractContents(GuiGraphicsExtractor graphics) {
     int x = getX();
     int y = getY();
     int right = x + getWidth();
@@ -92,9 +91,7 @@ final class ColorSwatch extends Button {
         y,
         right,
         bottom,
-        chosen
-            ? BookLook.chosenInk()
-            : isHoveredOrFocused() ? BookLook.ink() : BookLook.slipBorder());
+        chosen ? BookLook.chosenInk() : isHighlighted() ? BookLook.ink() : BookLook.slipBorder());
     int inset = 1;
     if (chosen) {
       graphics.fill(x + 1, y + 1, right - 1, bottom - 1, BookLook.slip());

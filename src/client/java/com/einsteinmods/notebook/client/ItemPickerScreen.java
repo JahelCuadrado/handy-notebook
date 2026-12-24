@@ -195,9 +195,10 @@ public final class ItemPickerScreen extends PaperScreen {
   }
 
   @Override
-  public void extractRenderState(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-    super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+  public void extractRenderState(GuiGraphicsExtractor graphics) {
+    int mouseX = graphics.mouseX();
+    int mouseY = graphics.mouseY();
+    super.extractRenderState(graphics);
     BookLook.centred(graphics, font, title, width / 2, TITLE_Y, BookLook.titleInk());
     int gridRight = gridLeft + columns * CELL;
     graphics.fill(gridLeft, gridTop, gridRight, gridBottom, BookLook.listWash());

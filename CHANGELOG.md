@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0+26.4 (beta) — 2026-12-24
+
+- Runs on Minecraft 26.4, with the same features as 0.1.0 for 26.3.
+
 ## 0.1.0 (beta) — 2026-12-23
 
 First public version.

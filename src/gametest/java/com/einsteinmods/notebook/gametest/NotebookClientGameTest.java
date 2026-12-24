@@ -1202,7 +1202,7 @@ public final class NotebookClientGameTest implements FabricClientGameTest {
           && !(button instanceof PageButton)
           // Nor do Scribble's own, when the test runs with it.
           && !button.getClass().getName().startsWith("me.chrr.scribble.")
-          && button.visible
+          && button.isVisible()
           && button.getWidth() != button.getHeight()
           && !WORDLESS.contains(button.getClass().getSimpleName())) {
         buttons.add(button);
@@ -1711,7 +1711,7 @@ public final class NotebookClientGameTest implements FabricClientGameTest {
     for (int frame = 0; frame < WARM_FRAMES + MEASURED_FRAMES; frame++) {
       GuiGraphicsExtractor graphics = new GuiGraphicsExtractor(client, new GuiRenderState(), 0, 0);
       long start = System.nanoTime();
-      screen.extractBackground(graphics, 0, 0, 0.0F);
+      screen.extractBackground(graphics);
       nanos += frame < WARM_FRAMES ? 0 : System.nanoTime() - start;
     }
     report("book background: %.1f µs per frame", nanos / NANOS_PER_MICRO / MEASURED_FRAMES);
@@ -1726,10 +1726,7 @@ public final class NotebookClientGameTest implements FabricClientGameTest {
     int mouseY = 0;
     for (int frame = 0; frame < WARM_FRAMES; frame++) {
       screen.extractRenderState(
-          new GuiGraphicsExtractor(client, new GuiRenderState(), mouseX, mouseY),
-          mouseX,
-          mouseY,
-          0.0F);
+          new GuiGraphicsExtractor(client, new GuiRenderState(), mouseX, mouseY));
     }
     com.sun.management.ThreadMXBean threads =
         (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
@@ -1747,7 +1744,7 @@ public final class NotebookClientGameTest implements FabricClientGameTest {
           new GuiGraphicsExtractor(client, new GuiRenderState(), mouseX, mouseY);
       statesBytes += threads.getThreadAllocatedBytes(thread) - beforeState;
       long start = System.nanoTime();
-      screen.extractRenderState(graphics, mouseX, mouseY, 0.0F);
+      screen.extractRenderState(graphics);
       nanos += System.nanoTime() - start;
     }
     long bytes = threads.getThreadAllocatedBytes(thread) - bytesBefore - statesBytes - beforeBytes;

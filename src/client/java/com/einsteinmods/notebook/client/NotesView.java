@@ -283,7 +283,7 @@ final class NotesView implements SectionView {
     List<FormattedCharSequence> lines = new ArrayList<>(count);
     int[] widths = new int[count];
     for (int line = 0; line < count; line++) {
-      String content = wrapped.get(line).getString();
+      String content = wrapped.get(line).getString(SHOWN_CHARS);
       if (cut && line == count - 1) {
         content =
             font.plainSubstrByWidth(content, Math.max(0, width - font.width(ELLIPSIS))) + ELLIPSIS;

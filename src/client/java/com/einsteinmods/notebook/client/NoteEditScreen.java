@@ -102,7 +102,6 @@ public final class NoteEditScreen extends PaperScreen {
     text.setCharacterLimit(NotebookLimits.MAX_NOTE_TEXT_LENGTH);
     text.setValue(noteText);
     text.setValueListener(this::typed);
-    addRenderableOnly(BookLook.fieldBehind(text));
     textBox = addRenderableWidget(text);
 
     swatches.clear();
@@ -259,9 +258,9 @@ public final class NoteEditScreen extends PaperScreen {
   }
 
   @Override
-  public void extractRenderState(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-    super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+  public void extractRenderState(GuiGraphicsExtractor graphics) {
+    BookLook.fieldBehind(graphics, textBox);
+    super.extractRenderState(graphics);
     BookLook.centred(graphics, font, title, width / 2, TITLE_Y, BookLook.titleInk());
     graphics.text(font, TEXT_LABEL, left, TOP, BookLook.fadedInk(), BookLook.textShadow());
   }

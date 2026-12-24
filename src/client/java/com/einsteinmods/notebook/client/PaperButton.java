@@ -1,9 +1,9 @@
 package com.einsteinmods.notebook.client;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
@@ -26,7 +26,7 @@ final class PaperButton extends Button {
   }
 
   /** Hides {@link Button#builder}: the same calls make a paper button. */
-  public static Button.Builder builder(Component message, OnPress onPress) {
+  public static Button.Builder<?> builder(Component message, OnPress onPress) {
     return new PaperBuilder(message, onPress);
   }
 
@@ -40,8 +40,8 @@ final class PaperButton extends Button {
   /** The label's paper, as this button is now. */
   static void extractPaper(GuiGraphicsExtractor graphics, Button button) {
     graphics.blitSprite(
-        RenderPipelines.GUI_TEXTURED,
-        BookLook.buttonPaper().get(button.active, button.isHoveredOrFocused()),
+        GuiPipeline.TEXTURED,
+        BookLook.buttonPaper().get(button.active, button.isHighlighted()),
         button.getX(),
         button.getY(),
         button.getWidth(),
@@ -49,8 +49,7 @@ final class PaperButton extends Button {
   }
 
   @Override
-  protected void extractContents(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+  protected void extractContents(GuiGraphicsExtractor graphics) {
     if (!BookLook.isBook()) {
       extractDefaultSprite(graphics);
       extractDefaultLabel(
@@ -65,7 +64,7 @@ final class PaperButton extends Button {
   }
 
   /** Vanilla's builder, making a paper button. */
-  private static final class PaperBuilder extends Button.Builder {
+  private static final class PaperBuilder extends Button.Builder<PaperBuilder> {
     private final Component message;
     private final OnPress onPress;
     private @Nullable Tooltip tooltip;
@@ -77,7 +76,7 @@ final class PaperButton extends Button {
     }
 
     @Override
-    public Button.Builder tooltip(@Nullable Tooltip value) {
+    public PaperBuilder tooltip(@Nullable Tooltip value) {
       tooltip = value;
       return super.tooltip(value);
     }

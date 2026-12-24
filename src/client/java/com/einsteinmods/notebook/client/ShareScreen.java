@@ -191,7 +191,7 @@ public final class ShareScreen extends PaperScreen {
             .bounds(x, y, width, height));
   }
 
-  private static Button button(Button.Builder builder) {
+  private static Button button(Button.Builder<?> builder) {
     boolean available = available();
     if (!available) {
       builder.tooltip(Tooltip.create(UNAVAILABLE));
@@ -256,7 +256,7 @@ public final class ShareScreen extends PaperScreen {
                   updateState();
                 }));
     // In real time every guest has a permission of their own: they are chosen one by one.
-    everyoneBox.visible = !realTime;
+    everyoneBox.setVisible(!realTime);
     int roleWidth = roleWidth(font);
     int nameWidth = realTime ? panel - roleWidth - BUTTON_GAP : panel;
     int visible = Math.max(0, (listBottom - listTop) / ROW_HEIGHT);
@@ -488,9 +488,8 @@ public final class ShareScreen extends PaperScreen {
   }
 
   @Override
-  public void extractRenderState(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-    super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+  public void extractRenderState(GuiGraphicsExtractor graphics) {
+    super.extractRenderState(graphics);
     BookLook.centred(graphics, font, title, width / 2, TITLE_Y, BookLook.titleInk());
     int explanationY = EVERYONE_Y + modeHeight;
     for (int line = 0; line < Math.min(explanation.size(), EXPLANATION_LINES); line++) {

@@ -169,9 +169,10 @@ public final class PlacePickerScreen extends PaperScreen {
   }
 
   @Override
-  public void extractRenderState(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-    super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+  public void extractRenderState(GuiGraphicsExtractor graphics) {
+    int mouseX = graphics.mouseX();
+    int mouseY = graphics.mouseY();
+    super.extractRenderState(graphics);
     BookLook.centred(graphics, font, title, width / 2, TITLE_Y, BookLook.titleInk());
     graphics.fill(left, LIST_TOP, right, listBottom, BookLook.listWash());
     if (places.isEmpty()) {

@@ -40,11 +40,10 @@ final class PaperField extends EditBox {
   }
 
   @Override
-  public void extractWidgetRenderState(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+  public void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
     if (isVisible() && BookLook.isBook()) {
       BookLook.field(graphics, getX(), getY(), getRight(), getBottom(), isFocused());
     }
-    super.extractWidgetRenderState(graphics, mouseX, mouseY, partialTick);
+    super.extractWidgetRenderState(graphics);
   }
 }

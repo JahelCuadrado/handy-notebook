@@ -130,6 +130,7 @@ public final class CardEditScreen extends PaperScreen implements BoardSource.Sav
   private final List<Draft> drafts = new ArrayList<>();
   private final List<ColorSwatch> swatches = new ArrayList<>();
   private @Nullable EditBox titleBox;
+  private @Nullable MultiLineEditBox textArea;
   private @Nullable Button saveButton;
 
   // The subtask rows in view: all their widgets, and per row its box, tick and subtask.
@@ -317,8 +318,7 @@ public final class CardEditScreen extends PaperScreen implements BoardSource.Sav
     textField.setCharacterLimit(NotebookLimits.MAX_TEXT_LENGTH);
     textField.setValue(cardText);
     textField.setValueListener(typed -> cardText = typed);
-    addRenderableOnly(BookLook.fieldBehind(textField));
-    addRenderableWidget(textField);
+    textArea = addRenderableWidget(textField);
 
     swatches.clear();
     for (ColorSwatch each : ColorSwatch.strip(left, swatchY, leftWidth, NO_COLOR, this::choose)) {
@@ -855,9 +855,9 @@ public final class CardEditScreen extends PaperScreen implements BoardSource.Sav
   }
 
   @Override
-  public void extractRenderState(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-    super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+  public void extractRenderState(GuiGraphicsExtractor graphics) {
+    BookLook.fieldBehind(graphics, textArea);
+    super.extractRenderState(graphics);
     Component why = stopped == null ? refusal : stopped;
     if (why == null) {
       BookLook.centred(
