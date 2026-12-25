@@ -62,6 +62,10 @@ final class PlacesView implements SectionView {
   private static final int SCROLL_BAR_THICKNESS = 2;
   private static final int SCROLL_STEP = 16;
   private static final int NONE = -1;
+
+  /** The pin sits this far from the corner of a row or tile. */
+  private static final int PIN_INSET = 2;
+
   private static final int NO_STRIP = 0;
 
   // Grid tiles: icon on top (a faded compass when there is none), then the name and the distance,
@@ -119,6 +123,10 @@ final class PlacesView implements SectionView {
   private FormattedCharSequence[] wrapped = new FormattedCharSequence[0];
   private int[] wrappedWidths = new int[0];
   private int[] madeFor = new int[0];
+
+  /** Which are pinned to the game screen. */
+  private boolean[] pinned = new boolean[0];
+
   private int scroll;
 
   /** The dimension {@link #places} were chosen for, empty when they are all shown. */
@@ -302,6 +310,7 @@ final class PlacesView implements SectionView {
     wrapped = new FormattedCharSequence[count];
     wrappedWidths = new int[count];
     madeFor = new int[count];
+    pinned = new boolean[count];
     int width = textRight() - textLeft();
     for (int index = 0; index < count; index++) {
       Place place = places[index];
@@ -309,9 +318,12 @@ final class PlacesView implements SectionView {
       Dye color = place.color();
       strips[index] = color == null ? NO_STRIP : Looks.color(color);
       positions[index] = fitted(Looks.position(place), width);
+      pinned[index] = live.pins().pinned(source.ref(place));
       Component equivalent = Looks.equivalent(place);
       equivalents[index] =
-          equivalent == null ? FormattedCharSequence.EMPTY : fitted(equivalent, width);
+          equivalent == null
+              ? FormattedCharSequence.EMPTY
+              : fitted(equivalent, width - PinIcon.SIZE - PIN_INSET);
       madeFor[index] = NONE;
     }
     tooltipIndex = NONE;
@@ -482,11 +494,29 @@ final class PlacesView implements SectionView {
     return row < places.length && content % ROW_STRIDE < ROW_HEIGHT ? row : NONE;
   }
 
+  /** A row's pin is at its bottom right corner, under the distance; a tile's at its top right. */
+  private int pinLeft(int index) {
+    return layout == PlacesLayout.GRID
+        ? areaLeft + grid.tileLeft(index) + grid.tileWidth() - PIN_INSET - PinIcon.SIZE
+        : textRight() - PinIcon.SIZE;
+  }
+
+  private int pinTop(int index) {
+    return layout == PlacesLayout.GRID
+        ? barBottom + grid.tileTop(index) - scroll + STRIP_WIDTH + PIN_INSET
+        : barBottom + index * ROW_STRIDE - scroll + ROW_HEIGHT - PIN_INSET - PinIcon.SIZE;
+  }
+
   @Override
   public boolean mouseClicked(double x, double y) {
     int row = rowAt(x, y);
     if (row == NONE) {
       return false;
+    }
+    if (store.editable() && PinIcon.at(pinLeft(row), pinTop(row), x, y)) {
+      live.pins().toggle(source.ref(places[row]));
+      screen.layOut();
+      return true;
     }
     editPlace(row);
     return true;
@@ -533,6 +563,11 @@ final class PlacesView implements SectionView {
     } else {
       extractRows(graphics, hovered);
     }
+    boolean canPin = hovered != NONE && store.editable();
+    if (canPin) {
+      PinIcon.extractHovered(
+          graphics, font, pinLeft(hovered), pinTop(hovered), pinned[hovered], mouseX, mouseY);
+    }
     graphics.disableScissor();
     int content = contentHeight();
     int view = viewHeight();
@@ -547,7 +582,9 @@ final class PlacesView implements SectionView {
           BookLook.scrollBar());
     }
     graphics.text(font, elsewhereLine, areaLeft, areaBottom + 2, BookLook.fadedInk(), false);
-    if (layout == PlacesLayout.GRID && hovered != NONE) {
+    if (layout == PlacesLayout.GRID
+        && hovered != NONE
+        && !(canPin && PinIcon.at(pinLeft(hovered), pinTop(hovered), mouseX, mouseY))) {
       // The lines are cached (tooltipFor), but vanilla's tooltip code allocates its own objects
       // every frame the tooltip shows, as for any vanilla tooltip; only while a tile is hovered.
       graphics.setTooltipForNextFrame(font, tooltipFor(hovered), mouseX, mouseY);
@@ -587,6 +624,9 @@ final class PlacesView implements SectionView {
       graphics.text(font, positions[row], textLeft, lineY, BookLook.fadedInk(), false);
       lineY += LINE_HEIGHT;
       graphics.text(font, equivalents[row], textLeft, lineY, BookLook.purpleInk(), false);
+      if (pinned[row] && row != hovered) {
+        PinIcon.extract(graphics, pinLeft(row), pinTop(row));
+      }
     }
   }
 
@@ -643,6 +683,9 @@ final class PlacesView implements SectionView {
           nameY + LINE_HEIGHT * 2,
           BookLook.greenInk(),
           false);
+      if (pinned[tile] && tile != hovered) {
+        PinIcon.extract(graphics, pinLeft(tile), pinTop(tile));
+      }
     }
   }
 
@@ -763,5 +806,10 @@ final class PlacesView implements SectionView {
         NotebookScreen.plain(distances[index]),
         NotebookScreen.plain(positions[index]),
         NotebookScreen.plain(equivalents[index]));
+  }
+
+  /** GUI position of row or tile {@code index}'s pin. */
+  int[] pin(int index) {
+    return new int[] {pinLeft(index) + PinIcon.SIZE / 2, pinTop(index) + PinIcon.SIZE / 2};
   }
 }

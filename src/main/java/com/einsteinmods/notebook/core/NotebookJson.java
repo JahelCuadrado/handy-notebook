@@ -36,7 +36,8 @@ import org.jspecify.annotations.Nullable;
  *  "note_boards": [{"title": "…", "icon": "minecraft:paper",
  *    "notes": [{"text": "…", "color": "yellow", "x": 10, "y": 20}]}],
  *  "places": [{"id": "<place id>", "name": "…", "x": 800, "y": 64, "z": -240,
- *    "dimension": "minecraft:overworld", "icon": "minecraft:compass", "color": "red"}]}
+ *    "dimension": "minecraft:overworld", "icon": "minecraft:compass", "color": "red"}],
+ *  "pins": [{"board": "<live board id>", "item": "<card or place id>", "x": 0, "y": 5000}]
  * }</pre>
  *
  * <p>A card's {@code color}, {@code icon}, {@code subtasks} and {@code place}, and a place's {@code
@@ -50,6 +51,12 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The first files had one corkboard, its {@code notes} next to {@code boards}: they are read as
  * the first corkboard. A board's or corkboard's {@code icon} is only written when set.
+ *
+ * <p>A card's or note's {@code pin} ({@code {"x": 0, "y": 5000}}, a {@link Pin}) came after the
+ * first release without a new version, on purpose: a 0.1.0 that saves the file only unpins it, and
+ * nothing written is lost, while a new version would leave the whole notebook read-only there. The
+ * same goes for {@code pins}, only written when there are any: {@link ItemPin}s, those of the
+ * player's own places without a {@code board}.
  *
  * <p>Reading is whitelist-first: only these fields are read, anything else is ignored (later
  * versions add sections next to {@code boards}); a known field of the wrong type reads as its
@@ -81,6 +88,11 @@ public final class NotebookJson {
   private static final String ID_KEY = "id";
   private static final String NAME_KEY = "name";
   private static final String DIMENSION_KEY = "dimension";
+  private static final String PIN_KEY = "pin";
+  private static final String PIN_CLEAR_KEY = "clear";
+  private static final String PINS_KEY = "pins";
+  private static final String PIN_BOARD_KEY = "board";
+  private static final String PIN_ITEM_KEY = "item";
   private static final String EMPTY_TEXT = "";
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -133,7 +145,9 @@ public final class NotebookJson {
         columnJson.addProperty(TITLE_KEY, column.title());
         JsonArray cards = new JsonArray();
         for (Card card : column.cards()) {
-          cards.add(writeCard(card));
+          JsonObject cardJson = writeCard(card);
+          writePin(cardJson, card.pin());
+          cards.add(cardJson);
         }
         columnJson.add(CARDS_KEY, cards);
         columns.add(columnJson);
@@ -154,6 +168,7 @@ public final class NotebookJson {
         noteJson.addProperty(COLOR_KEY, note.color().id());
         noteJson.addProperty(X_KEY, note.x());
         noteJson.addProperty(Y_KEY, note.y());
+        writePin(noteJson, note.pin());
         notes.add(noteJson);
       }
       boardJson.add(NOTES_KEY, notes);
@@ -165,7 +180,76 @@ public final class NotebookJson {
       places.add(writePlace(place));
     }
     root.add(PLACES_KEY, places);
+    if (!notebook.itemPins().isEmpty()) {
+      root.add(PINS_KEY, writeItemPins(notebook.itemPins()));
+    }
     return root;
+  }
+
+  private static JsonArray writeItemPins(List<ItemPin> pins) {
+    JsonArray list = new JsonArray();
+    for (ItemPin each : pins) {
+      JsonObject json = new JsonObject();
+      if (each.ref().live()) {
+        json.addProperty(PIN_BOARD_KEY, each.ref().board());
+      }
+      json.addProperty(PIN_ITEM_KEY, each.ref().item());
+      writePinInto(json, each.pin());
+      list.add(json);
+    }
+    return list;
+  }
+
+  /** The {@link Notebook} drops those that find nothing, repeat or are too many. */
+  private static List<ItemPin> readItemPins(JsonObject root) {
+    List<ItemPin> pins = new ArrayList<>();
+    for (JsonElement element : array(root, PINS_KEY)) {
+      if (element instanceof JsonObject json) {
+        String board = string(json, PIN_BOARD_KEY);
+        ItemRef ref = new ItemRef(board, string(json, PIN_ITEM_KEY));
+        // A board's id that does not read must not turn its item into one of the player's own.
+        if (ref.live() || board.isEmpty()) {
+          pins.add(new ItemPin(ref, readPinFrom(json)));
+        }
+      }
+    }
+    return pins;
+  }
+
+  /** Only here, not in {@link #writeCard}: a live board's messages and file never carry it. */
+  private static void writePin(JsonObject json, @Nullable Pin pin) {
+    if (pin != null) {
+      JsonObject pinJson = new JsonObject();
+      writePinInto(pinJson, pin);
+      json.add(PIN_KEY, pinJson);
+    }
+  }
+
+  /** The pin of a card or note, or null; a coordinate missing or not a number reads as 0. */
+  private static @Nullable Pin readPin(JsonObject json) {
+    return json.get(PIN_KEY) instanceof JsonObject pin ? readPinFrom(pin) : null;
+  }
+
+  private static void writePinInto(JsonObject json, Pin pin) {
+    json.addProperty(X_KEY, pin.x());
+    json.addProperty(Y_KEY, pin.y());
+    if (pin.paper() != PinPaper.DEFAULT) {
+      json.addProperty(PIN_CLEAR_KEY, pin.paper() == PinPaper.CLEAR);
+    }
+  }
+
+  private static Pin readPinFrom(JsonObject json) {
+    PinPaper paper =
+        json.get(PIN_CLEAR_KEY) instanceof JsonPrimitive primitive && primitive.isBoolean()
+            ? primitive.getAsBoolean() ? PinPaper.CLEAR : PinPaper.SOLID
+            : PinPaper.DEFAULT;
+    return new Pin(pinShare(json, X_KEY), pinShare(json, Y_KEY), paper);
+  }
+
+  private static int pinShare(JsonObject json, String key) {
+    return json.get(key) instanceof JsonPrimitive primitive && primitive.isNumber()
+        ? (int) Math.clamp(primitive.getAsDouble(), 0.0, Pin.SPAN)
+        : 0;
   }
 
   static void writeIcon(JsonObject json, String icon) {
@@ -293,7 +377,9 @@ public final class NotebookJson {
         places.add(ids.add(read.id()) ? read : read.withId(Place.newId()));
       }
     }
-    return new Parsed(new Notebook(boards, noteBoards, places), (int) primitive.getAsDouble());
+    return new Parsed(
+        new Notebook(boards, noteBoards, places, readItemPins(root)),
+        (int) primitive.getAsDouble());
   }
 
   /**
@@ -314,7 +400,8 @@ public final class NotebookJson {
                 string(note, TEXT_KEY),
                 color == null ? StickyNote.DEFAULT_COLOR : color,
                 notePosition(note, X_KEY),
-                notePosition(note, Y_KEY)));
+                notePosition(note, Y_KEY),
+                readPin(note)));
         notebookNotesLeft[0]--;
       }
     }
@@ -364,7 +451,7 @@ public final class NotebookJson {
           break;
         }
         if (cardElement instanceof JsonObject card) {
-          cards.add(readCard(card));
+          cards.add(readCard(card).withPin(readPin(card)));
           cardsLeft--;
           notebookCardsLeft[0]--;
         }

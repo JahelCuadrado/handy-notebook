@@ -60,6 +60,7 @@ final class BoardView implements SectionView {
   static final int HEADER_HEIGHT = 18;
   private static final int ADD_CARD_HEIGHT = 16;
   private static final int CARD_INSET = 4;
+  static final int CARD_WIDTH = COLUMN_WIDTH - CARD_INSET * 2;
   private static final int CARD_GAP = 4;
   private static final int CARD_PADDING = 4;
   private static final int LINE_HEIGHT = 10;
@@ -70,6 +71,9 @@ final class BoardView implements SectionView {
   private static final int STRIP_WIDTH = 2;
   private static final int NO_STRIP = 0;
 
+  /** The pin sits this far from a card's top right corner. */
+  private static final int PIN_INSET = 2;
+
   /** The box of a card or a subtask, drawn with fills, and the gap before its text. */
   private static final int SUBTASK_BOX = 7;
 
@@ -79,7 +83,7 @@ final class BoardView implements SectionView {
   private static final int BOX_REACH = 2;
 
   /** What {@link #boxAt} finds: no box, the card's own, or else a subtask's index. */
-  private static final int NO_BOX = -1;
+  static final int NO_BOX = -1;
 
   private static final int CARD_BOX = -2;
 
@@ -151,6 +155,10 @@ final class BoardView implements SectionView {
   private boolean editable;
   private boolean canAddCard;
   private boolean canShare;
+
+  /** Pins are this player's own: on a board only to look at they work too. */
+  private boolean canPin;
+
   private @Nullable Button shareButton;
   private @Nullable Button addColumnButton;
 
@@ -305,6 +313,7 @@ final class BoardView implements SectionView {
     Board board = source == null ? null : source.board();
     shown = board != null;
     editable = source != null && source.editable();
+    canPin = store.editable();
     canShare = ShareScreen.available();
     canAddCard = source != null && source.canAddCard();
     Button addColumn = addColumnButton;
@@ -329,7 +338,6 @@ final class BoardView implements SectionView {
             : screen.fit(NotebookScreen.sharedBy(about.entry()).getString(), titleWidth);
     List<Column> columns = board == null ? List.of() : board.columns();
     int cardWidth = COLUMN_WIDTH - CARD_INSET * 2;
-    int textWidth = cardWidth - CARD_PADDING * 2;
     Team people = source == null ? Team.NOBODY : source.team();
     if (people != team) {
       team = people;
@@ -357,8 +365,12 @@ final class BoardView implements SectionView {
         Place place = places.get(card.place());
         String editor = source == null ? "" : source.editor(column, index);
         CardView view = viewCache.get(card);
-        if (view == null || view.place() != place || !view.editor().equals(editor)) {
-          view = cardView(card, place, editor, textWidth);
+        boolean pinned = source != null && source.pinned(column, index);
+        if (view == null
+            || view.place() != place
+            || view.pinned() != pinned
+            || !view.editor().equals(editor)) {
+          view = cardView(font, team, card, card.subtasks(), place, editor, pinned, CARD_WIDTH);
         }
         cache.put(card, view);
         cardViews[column][index] = view;
@@ -466,8 +478,19 @@ final class BoardView implements SectionView {
    * card), then the place it links to (name and coordinates) and a line for its distance, then who
    * else is editing it. On a live board, a subtask ends in the face of who has it, and a line after
    * the place has the faces of who has the card.
+   *
+   * @param pinned whether it shows the pin at its corner, which the title then leaves free
    */
-  private CardView cardView(Card card, @Nullable Place place, String editor, int cardTextWidth) {
+  static CardView cardView(
+      Font font,
+      Team team,
+      Card card,
+      List<Subtask> subtasks,
+      @Nullable Place place,
+      String editor,
+      boolean pinned,
+      int cardWidth) {
+    int cardTextWidth = cardWidth - CARD_PADDING * 2;
     ItemStack icon = Looks.icon(card.icon());
     int textWidth = icon.isEmpty() ? cardTextWidth : cardTextWidth - ICON_SIZE - ICON_GAP;
     Component title =
@@ -475,7 +498,11 @@ final class BoardView implements SectionView {
             ? Component.literal(card.title()).withStyle(DONE_STYLE)
             : Component.literal(card.title());
     List<FormattedCharSequence> titleLines =
-        firstLines(font.split(title, textWidth - SUBTASK_BOX - SUBTASK_GAP), MAX_TITLE_LINES);
+        firstLines(
+            font.split(
+                title,
+                textWidth - SUBTASK_BOX - SUBTASK_GAP - (pinned ? PinIcon.SIZE - PIN_INSET : 0)),
+            MAX_TITLE_LINES);
     String text = card.text();
     List<FormattedCharSequence> previewLines =
         text.isEmpty()
@@ -489,12 +516,12 @@ final class BoardView implements SectionView {
         total == 0
             ? FormattedCharSequence.EMPTY
             : Component.translatable("notebook.card.progress", done, total).getVisualOrderText();
-    List<Subtask> subtasks = card.subtasks();
-    List<FormattedCharSequence> subtaskLines = new ArrayList<>(total);
-    Team.@Nullable Person[] subtaskPeople = new Team.Person[total];
+    int shown = subtasks.size();
+    List<FormattedCharSequence> subtaskLines = new ArrayList<>(shown);
+    Team.@Nullable Person[] subtaskPeople = new Team.Person[shown];
     long ticked = 0;
     int subtaskWidth = textWidth - SUBTASK_BOX - SUBTASK_GAP;
-    for (int index = 0; index < total; index++) {
+    for (int index = 0; index < shown; index++) {
       Subtask subtask = subtasks.get(index);
       if (subtask.done()) {
         ticked |= 1L << index;
@@ -511,7 +538,7 @@ final class BoardView implements SectionView {
     int lines =
         Math.max(1, titleLines.size())
             + previewLines.size()
-            + (total == 0 ? 0 : 1 + total)
+            + (total == 0 ? 0 : 1 + shown)
             + (place == null ? 0 : PLACE_LINES);
     List<Team.Person> people = team.among(card.people());
     int peopleLine = people.isEmpty() ? NONE : lines++;
@@ -519,12 +546,15 @@ final class BoardView implements SectionView {
     FormattedCharSequence editorLine =
         editor.isEmpty()
             ? FormattedCharSequence.EMPTY
-            : screen.fit(
-                Component.translatable("notebook.live.editing", editor).getString(), textWidth);
+            : NotebookScreen.fit(
+                font,
+                Component.translatable("notebook.live.editing", editor).getString(),
+                textWidth);
     FormattedCharSequence placeLine =
         place == null
             ? FormattedCharSequence.EMPTY
-            : screen.fit(
+            : NotebookScreen.fit(
+                font,
                 place.name() + PLACE_SEPARATOR + Looks.coordinates(place.x(), place.y(), place.z()),
                 textWidth);
     int height = CARD_PADDING * 2 + lines * LINE_HEIGHT - 1;
@@ -548,16 +578,19 @@ final class BoardView implements SectionView {
         editor,
         editorLine,
         List.copyOf(people.subList(0, Math.min(MAX_FACES, people.size()))),
-        peopleLabel(people, textWidth),
+        peopleLabel(font, people, textWidth),
         names(people),
         peopleLine,
-        subtaskPeople);
+        subtaskPeople,
+        pinned);
   }
 
   /** After the faces: the name of the only one, or how many more there are. */
-  private FormattedCharSequence peopleLabel(List<Team.Person> people, int textWidth) {
+  private static FormattedCharSequence peopleLabel(
+      Font font, List<Team.Person> people, int textWidth) {
     if (people.size() == 1) {
-      return screen.fit(people.getFirst().label().getString(), textWidth - FACE - FACE_GAP);
+      return NotebookScreen.fit(
+          font, people.getFirst().label().getString(), textWidth - FACE - FACE_GAP);
     }
     return people.size() <= MAX_FACES
         ? FormattedCharSequence.EMPTY
@@ -592,15 +625,20 @@ final class BoardView implements SectionView {
       return made == null ? FormattedCharSequence.EMPTY : made;
     }
     distanceStamps[column][card] = spot.stamp();
+    FormattedCharSequence made = distance(font, spot, place, view);
+    distances[column][card] = made;
+    return made;
+  }
+
+  /** How far a card's place is, or its dimension's name from another one, cut to the card. */
+  static FormattedCharSequence distance(Font font, PlayerSpot spot, Place place, CardView view) {
     Component distance = spot.distanceTo(place);
     String text = (distance == null ? Looks.dimension(place.dimension()) : distance).getString();
-    int width = COLUMN_WIDTH - CARD_INSET * 2 - CARD_PADDING * 2;
+    int width = CARD_WIDTH - CARD_PADDING * 2;
     if (!view.icon().isEmpty()) {
       width -= ICON_SIZE + ICON_GAP;
     }
-    FormattedCharSequence made = screen.fit(text, width);
-    distances[column][card] = made;
-    return made;
+    return NotebookScreen.fit(font, text, width);
   }
 
   private static List<FormattedCharSequence> firstLines(
@@ -760,6 +798,14 @@ final class BoardView implements SectionView {
         });
   }
 
+  private void togglePin(int column, int card) {
+    BoardSource source = screen.source();
+    if (source != null) {
+      source.card(column, card).togglePin();
+      screen.layOut();
+    }
+  }
+
   // ---------------------------------------------------------------------------------------------
   // Input.
 
@@ -780,6 +826,15 @@ final class BoardView implements SectionView {
         && fromRight <= HEADER_ICON_WIDTH * HEADER_ICONS + TEXT_INSET / 2) {
       shareColumn(column);
       return true;
+    }
+    if (canPin && y >= listTop && y < listBottom) {
+      int card = layout.cardAt(column, (int) y - listTop + columnScroll[column]);
+      if (card != NONE
+          && PinIcon.at(
+              pinLeft(columnLeft + CARD_INSET), cardTopOnScreen(column, card) + PIN_INSET, x, y)) {
+        togglePin(column, card);
+        return true;
+      }
     }
     if (!editable) {
       // Read-only: a card can still be opened to read it, and a column shared; nothing else.
@@ -1155,7 +1210,22 @@ final class BoardView implements SectionView {
               && mouseY >= listTop
               && mouseY < listBottom;
       int box = hovered ? boxAt(view, mouseX - cardLeft, mouseY - cardTop) : NO_BOX;
-      extractCard(graphics, view, distance(column, card), cardLeft, cardTop, hovered, box);
+      extractCard(
+          graphics, font, view, distance(column, card), cardLeft, cardTop, hovered, box, false);
+      if (hovered && canPin && !dragging) {
+        if (!view.pinned()) { // Pinned, its title leaves the corner free.
+          BookLook.cardPatch(
+              graphics,
+              cardLeft,
+              cardTop,
+              pinLeft(cardLeft),
+              cardTop + PIN_INSET,
+              PinIcon.SIZE,
+              PinIcon.SIZE);
+        }
+        PinIcon.extractHovered(
+            graphics, font, pinLeft(cardLeft), cardTop + PIN_INSET, view.pinned(), mouseX, mouseY);
+      }
       List<FormattedCharSequence> names =
           hovered && !dragging ? namesAt(view, mouseX - cardLeft, mouseY - cardTop) : null;
       if (names != null) {
@@ -1199,23 +1269,30 @@ final class BoardView implements SectionView {
         ADD_CARD,
         left + TEXT_INSET,
         listBottom + (ADD_CARD_HEIGHT - font.lineHeight) / 2 + 1,
-        canAddCard ? BookLook.blueInk() : BookLook.disabledInk(),
+        BookLook.addInk(canAddCard, overAdd),
         false);
+  }
+
+  private static int pinLeft(int cardLeft) {
+    return cardLeft + CARD_WIDTH - PIN_INSET - PinIcon.SIZE;
   }
 
   /**
    * @param hoveredBox the box a click would tick ({@link #boxAt}), drawn brighter
+   * @param clear whether what is behind shows through its paper
    */
-  private void extractCard(
+  static void extractCard(
       GuiGraphicsExtractor graphics,
+      Font font,
       CardView view,
       FormattedCharSequence distance,
       int x,
       int y,
       boolean hovered,
-      int hoveredBox) {
-    int cardWidth = COLUMN_WIDTH - CARD_INSET * 2;
-    BookLook.card(graphics, x, y, view.height(), hovered, view.done());
+      int hoveredBox,
+      boolean clear) {
+    int cardWidth = CARD_WIDTH;
+    BookLook.card(graphics, x, y, view.height(), hovered, view.done(), clear);
     boolean edited = view.editorLine() != FormattedCharSequence.EMPTY;
     if (edited) {
       graphics.outline(x, y, cardWidth, view.height(), BookLook.amberInk());
@@ -1223,13 +1300,16 @@ final class BoardView implements SectionView {
     if (view.stripColor() != NO_STRIP) {
       graphics.fill(x + 1, y + 1, x + 1 + STRIP_WIDTH, y + view.height() - 1, view.stripColor());
     }
+    if (view.pinned() && !hovered) {
+      PinIcon.extract(graphics, pinLeft(x), y + PIN_INSET);
+    }
     int textX = x + CARD_PADDING;
     int textY = y + CARD_PADDING;
     if (!view.icon().isEmpty()) {
       graphics.item(view.icon(), textX, textY);
       textX += ICON_SIZE + ICON_GAP;
     }
-    extractBox(graphics, textX, textY, view.done(), hoveredBox == CARD_BOX);
+    extractBox(graphics, font, textX, textY, view.done(), hoveredBox == CARD_BOX);
     int titleX = textX + SUBTASK_BOX + SUBTASK_GAP;
     int titleColor = view.done() ? BookLook.doneInk() : BookLook.ink();
     List<FormattedCharSequence> title = view.titleLines();
@@ -1258,7 +1338,7 @@ final class BoardView implements SectionView {
     List<FormattedCharSequence> subtasks = view.subtaskLines();
     for (int index = 0; index < subtasks.size(); index++) {
       boolean ticked = (view.subtasksTicked() & 1L << index) != 0;
-      extractBox(graphics, textX, textY, ticked, hoveredBox == index);
+      extractBox(graphics, font, textX, textY, ticked, hoveredBox == index);
       graphics.text(
           font,
           subtasks.get(index),
@@ -1293,8 +1373,8 @@ final class BoardView implements SectionView {
   }
 
   /** A box drawn with fills: no glyph a resource pack's font could lack. */
-  private void extractBox(
-      GuiGraphicsExtractor graphics, int x, int textY, boolean ticked, boolean hovered) {
+  private static void extractBox(
+      GuiGraphicsExtractor graphics, Font font, int x, int textY, boolean ticked, boolean hovered) {
     int y = textY + (font.lineHeight - 1 - SUBTASK_BOX) / 2;
     int color = hovered ? BookLook.ink() : BookLook.iconInk();
     graphics.outline(x, y, SUBTASK_BOX, SUBTASK_BOX, color);
@@ -1351,12 +1431,14 @@ final class BoardView implements SectionView {
     if (press == Press.CARD) {
       extractCard(
           graphics,
+          font,
           cardViews[pressColumn][pressCard],
           distance(pressColumn, pressCard),
           x,
           y,
           true,
-          NO_BOX);
+          NO_BOX,
+          false);
     } else if (press == Press.COLUMN) {
       BookLook.slip(graphics, x, y, x + COLUMN_WIDTH, y + HEADER_HEIGHT, 0, true);
       graphics.text(
@@ -1469,6 +1551,14 @@ final class BoardView implements SectionView {
     return new int[] {
       columnLeft(column) + COLUMN_WIDTH / 2,
       cardTopOnScreen(column, card) + layout.cardHeight(column, card) / 2
+    };
+  }
+
+  /** GUI position of card {@code card}'s pin. */
+  int[] cardPin(int column, int card) {
+    return new int[] {
+      pinLeft(columnLeft(column) + CARD_INSET) + PinIcon.SIZE / 2,
+      cardTopOnScreen(column, card) + PIN_INSET + PinIcon.SIZE / 2
     };
   }
 }

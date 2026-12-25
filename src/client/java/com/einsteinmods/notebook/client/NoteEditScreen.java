@@ -211,7 +211,7 @@ public final class NoteEditScreen extends PaperScreen {
 
   /** The note as it is on screen, where it was on the corkboard. */
   private StickyNote typedNote() {
-    return new StickyNote(noteText, noteColor, initial.x(), initial.y());
+    return new StickyNote(noteText, noteColor, initial.x(), initial.y(), initial.pin());
   }
 
   private void save() {

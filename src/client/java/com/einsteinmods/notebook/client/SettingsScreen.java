@@ -31,9 +31,11 @@ public final class SettingsScreen extends PaperScreen {
       option("notebook.settings.places_dimension", "notebook.place.filter.here");
   private static final Component FILTER_ALL =
       option("notebook.settings.places_dimension", "notebook.place.filter.all");
+  private static final Component PINS_CLEAR = Component.translatable("notebook.pin.clear.on");
+  private static final Component PINS_SOLID = Component.translatable("notebook.pin.clear.off");
   private static final int BUTTON_HEIGHT = 20;
   private static final int ROW_STRIDE = 24;
-  private static final int ROWS = 4;
+  private static final int ROWS = 6;
   private static final int MIN_WIDTH = 200;
   private static final int TITLE_OFFSET = 20;
   private static final int DONE_OFFSET = 10;
@@ -68,7 +70,11 @@ public final class SettingsScreen extends PaperScreen {
                 LAYOUT_GRID,
                 LAYOUT_LIST,
                 FILTER_HERE,
-                FILTER_ALL));
+                FILTER_ALL,
+                Pins.SHOWN,
+                Pins.HIDDEN,
+                PINS_CLEAR,
+                PINS_SOLID));
     addRenderableWidget(
         PaperButton.builder(
                 switch (settings.look()) {
@@ -111,6 +117,22 @@ public final class SettingsScreen extends PaperScreen {
         "notebook.place.filter.hint",
         settings::placesHereOnly,
         () -> settings.setPlacesHereOnly(!settings.placesHereOnly()));
+    y += ROW_STRIDE;
+    addSwitch(
+        y,
+        Pins.SHOWN,
+        Pins.HIDDEN,
+        "notebook.pin.hint",
+        settings::pinsShown,
+        () -> settings.setPinsShown(!settings.pinsShown()));
+    y += ROW_STRIDE;
+    addSwitch(
+        y,
+        PINS_CLEAR,
+        PINS_SOLID,
+        "notebook.pin.clear.hint",
+        settings::pinsClear,
+        () -> settings.setPinsClear(!settings.pinsClear()));
     y += ROW_STRIDE + DONE_OFFSET;
     addRenderableWidget(
         PaperButton.builder(CommonComponents.GUI_DONE, button -> onClose())

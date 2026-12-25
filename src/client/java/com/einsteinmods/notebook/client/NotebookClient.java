@@ -1,8 +1,10 @@
 package com.einsteinmods.notebook.client;
 
+import com.einsteinmods.notebook.network.LandmarkAnswerPayload;
 import com.einsteinmods.notebook.network.LiveUpdatePayload;
 import com.einsteinmods.notebook.network.OwnNotebookAnswerPayload;
 import com.einsteinmods.notebook.network.ReceivedNotesPayload;
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.function.Consumer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -10,6 +12,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.client.Minecraft;
@@ -21,11 +24,11 @@ import org.jspecify.annotations.Nullable;
  * Client entrypoint: the pause menu button, the hooks that keep each world's notebook in its place,
  * the receiving end of sharing (shares received, {@code /handynotebook accept}) and the live boards
  * ({@link LiveClient}). The work notebook is in {@link WorkBookButton}. Nothing runs per tick or
- * frame while the notebook is closed, but the check of one key per tick ({@link QuickPlaces}), a
- * component lookup per frame while an item's tooltip shows and vanilla's own choice of model for a
- * book and quill: four checks per screen opened, one per screenshot taken, one call per world
- * started, stopped or left, one per share received or accepted, and one per message about a live
- * board.
+ * frame while the notebook is closed, but the check of two keys per tick ({@link QuickPlaces},
+ * {@link Pins}), the drawing of what is pinned to the screen, a component lookup per frame while an
+ * item's tooltip shows and vanilla's own choice of model for a book and quill: four checks per
+ * screen opened, one per screenshot taken, one call per world started, stopped or left, one per
+ * share received or accepted, and one per message about a live board.
  */
 public final class NotebookClient implements ClientModInitializer {
   public static final String MOD_ID = "handynotebook";
@@ -36,6 +39,7 @@ public final class NotebookClient implements ClientModInitializer {
   private static final LiveClient LIVE = new LiveClient(STORE, SETTINGS);
   private static final Photos PHOTOS = new Photos(LIVE.albums());
   private static final QuickPlaces QUICK_PLACES = new QuickPlaces(STORE);
+  private static final Pins PINS = new Pins(STORE, SETTINGS, LIVE.pins());
   private static final ScreenshotLine SCREENSHOTS =
       new ScreenshotLine(LIVE, QUICK_PLACES, PHOTOS, SETTINGS);
 
@@ -58,6 +62,16 @@ public final class NotebookClient implements ClientModInitializer {
     LIVE.received(minecraft, payload);
   }
 
+  /**
+   * {@code Minecraft#handleGlobalKeyPress} is about to take a screenshot.
+   *
+   * @return whether it must not: Notebook takes it when the key goes up, or saves the place
+   */
+  public static boolean screenshotKeyDown(
+      Minecraft minecraft, InputConstants.Key key, boolean controlDown) {
+    return QUICK_PLACES.screenshotKeyDown(minecraft, key, controlDown);
+  }
+
   /** {@code Screenshot#grab} was called: what to call with its result in place of {@code told}. */
   public static Consumer<Component> screenshotTaken(Consumer<Component> told) {
     return SCREENSHOTS.tellToo(Minecraft.getInstance(), told);
@@ -78,9 +92,27 @@ public final class NotebookClient implements ClientModInitializer {
     return LIVE.lastInvitation();
   }
 
+  /** Client GameTest hook: left, top, width and height of each pin shown on the game screen. */
+  public static int[][] pinBounds(Minecraft minecraft) {
+    return PINS.bounds(minecraft);
+  }
+
+  /** Client GameTest hook: GUI position of a pin's see-through button. */
+  public static int[] pinClearButton(Minecraft minecraft, int index) {
+    return PINS.clearButton(minecraft, index);
+  }
+
+  /** Client GameTest hook: what draws the pins on the game screen, to measure it. */
+  public static HudElement pins() {
+    return PINS;
+  }
+
   @Override
   public void onInitializeClient() {
     ClientTickEvents.END_CLIENT_TICK.register(QUICK_PLACES::tick);
+    ClientTickEvents.END_CLIENT_TICK.register(PINS::tick);
+    ClientTickEvents.END_CLIENT_TICK.register(client -> LIVE.pins().tick());
+    PINS.register();
     ScreenEvents.AFTER_INIT.register(PauseMenuButton::addTo);
     ScreenEvents.AFTER_INIT.register(WorkBookButton::addTo);
     ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> STORE.screenOpened(client));
@@ -91,10 +123,12 @@ public final class NotebookClient implements ClientModInitializer {
     ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> STORE.disconnected(client));
     ClientPlayConnectionEvents.JOIN.register(
         (handler, sender, client) -> {
+          SETTINGS.load(client);
           STORE.joined(client);
           INCOMING.joined();
           LIVE.joined();
           SCREENSHOTS.joined();
+          QUICK_PLACES.joined();
         });
     ScreenEvents.AFTER_INIT.register(
         (client, screen, width, height) -> {
@@ -110,6 +144,8 @@ public final class NotebookClient implements ClientModInitializer {
             screen.liveChanged(true);
           }
         });
+    ClientPlayNetworking.registerGlobalReceiver(
+        LandmarkAnswerPayload.TYPE, (payload, context) -> QUICK_PLACES.answered(payload));
     ClientPlayNetworking.registerGlobalReceiver(
         LiveUpdatePayload.TYPE, (payload, context) -> LIVE.received(context.client(), payload));
     ClientPlayNetworking.registerGlobalReceiver(

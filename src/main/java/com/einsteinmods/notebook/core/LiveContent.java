@@ -183,6 +183,16 @@ public record LiveContent(
     return null;
   }
 
+  /** What someone who pinned {@code item} sees of it now, {@link Followed#GONE} without it. */
+  public Followed followed(String item) {
+    if (kind == LiveKind.PLACES) {
+      Place place = place(item);
+      return place == null ? Followed.GONE : new Followed(null, place);
+    }
+    Card card = card(item);
+    return card == null ? Followed.GONE : new Followed(card, place(card.place()));
+  }
+
   private @Nullable Place place(String id) {
     int index = placeIndex(id);
     return index < 0 ? null : places.get(index);
@@ -493,7 +503,9 @@ public record LiveContent(
     if (kind == LiveKind.PLACES) {
       return allPlaces.size() > NotebookLimits.MAX_PLACES
           ? Optional.empty()
-          : Optional.of(new Notebook(notebook.boards(), notebook.noteBoards(), allPlaces));
+          : Optional.of(
+              new Notebook(
+                  notebook.boards(), notebook.noteBoards(), allPlaces, notebook.itemPins()));
     }
     if (!notebook.canAddBoard()
         || notebook.cardCount() + cardCount() > NotebookLimits.MAX_CARDS_PER_NOTEBOOK
@@ -502,6 +514,6 @@ public record LiveContent(
     }
     List<Board> boards = new ArrayList<>(notebook.boards());
     boards.add(board(Card::withoutPeople));
-    return Optional.of(new Notebook(boards, notebook.noteBoards(), allPlaces));
+    return Optional.of(new Notebook(boards, notebook.noteBoards(), allPlaces, notebook.itemPins()));
   }
 }

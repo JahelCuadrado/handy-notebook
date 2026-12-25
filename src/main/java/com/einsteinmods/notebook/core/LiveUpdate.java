@@ -129,6 +129,12 @@ public sealed interface LiveUpdate {
   /** Someone opened the board, or stopped looking at it. */
   record Looking(String board, UUID player, boolean looking) implements LiveUpdate {}
 
+  /** {@link LiveRequest.Follow} was heard. A server without it never answers. */
+  record Following() implements LiveUpdate {}
+
+  /** Something this player pinned, as it is now; or {@link Followed#GONE}. */
+  record Item(ItemRef ref, Followed now) implements LiveUpdate {}
+
   /** The mouse of someone else looking at the board. */
   record Pointed(String board, UUID player, Pointer pointer) implements LiveUpdate {}
 

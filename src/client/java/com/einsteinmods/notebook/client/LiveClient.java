@@ -83,6 +83,7 @@ final class LiveClient {
 
   private final NotebookStore store;
   private final AlbumClient albums;
+  private final LivePins pins;
   private final List<LiveUpdate.Entry> entries = new ArrayList<>();
   private final List<Invitation> invitations = new ArrayList<>();
   private final Map<String, String> editors = new HashMap<>();
@@ -137,11 +138,17 @@ final class LiveClient {
   LiveClient(NotebookStore store, SettingsStore settings) {
     this.store = store;
     this.albums = new AlbumClient(this, settings);
+    this.pins = new LivePins(this, store);
   }
 
   /** The pictures of the shared albums. */
   AlbumClient albums() {
     return albums;
+  }
+
+  /** The shared things pinned to the game screen. */
+  LivePins pins() {
+    return pins;
   }
 
   /** A number for something asked of the server, or for a chat button: never given twice. */
@@ -170,8 +177,14 @@ final class LiveClient {
     greeted = false;
     known.clear();
     albums.joined();
+    pins.joined();
     forgetView();
     greet();
+  }
+
+  /** Whether the server knows live boards and was told this player is here. */
+  boolean greeted() {
+    return greeted;
   }
 
   /** Asks for this player's live boards, once per connection (also tried on opening). */
@@ -243,7 +256,7 @@ final class LiveClient {
     }
   }
 
-  private void send(LiveRequest request) {
+  void send(LiveRequest request) {
     send(request, NO_CONTENT);
   }
 
@@ -827,6 +840,8 @@ final class LiveClient {
               true);
         }
       }
+      case LiveUpdate.Following() -> pins.following();
+      case LiveUpdate.Item item -> pins.received(minecraft, item);
       case LiveUpdate.PhotoAdded added -> albums.added(minecraft, added);
       case LiveUpdate.PhotoData(String album, String photo) ->
           albums.received(photo, payload.content());
@@ -865,6 +880,7 @@ final class LiveClient {
 
   private void unlisted(Minecraft minecraft, LiveUpdate.Unlisted unlisted) {
     entries.removeIf(entry -> entry.board().equals(unlisted.board()));
+    pins.unlisted(minecraft, unlisted.board());
     LiveKind kind = unlisted.kind();
     Component news =
         switch (unlisted.reason()) {

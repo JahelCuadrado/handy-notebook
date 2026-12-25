@@ -1,7 +1,6 @@
 package com.einsteinmods.notebook.client;
 
 import com.einsteinmods.notebook.core.PhotoFiles.Photo;
-import com.einsteinmods.notebook.core.Spot;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -20,8 +19,9 @@ import org.jspecify.annotations.Nullable;
  * The chat line after each screenshot: see it, save the place it was taken from, and add it to a
  * shared album ({@link AlbumClient}). The first two need nothing from the server.
  *
- * <p>Cost: nothing per tick or frame; per screenshot, a biome lookup and one chat line. Client
- * thread only, but the wrapped callback of {@link #tellToo}.
+ * <p>Cost: nothing per tick or frame; per screenshot, a biome lookup, one chat line and the
+ * question of which structure it is. Client thread only, but the wrapped callback of {@link
+ * #tellToo}.
  */
 final class ScreenshotLine {
   private static final String VIEW_COMMAND = "/handynotebook view ";
@@ -34,9 +34,9 @@ final class ScreenshotLine {
   private static final int MAX_SHOTS = 100;
 
   /**
-   * @param spot where the player was when taking it, not when clicking
+   * @param sighting where the player was when taking it, not when clicking
    */
-  private record Shot(int number, Photo photo, Spot spot) {}
+  private record Shot(int number, Photo photo, QuickPlaces.Sighting sighting) {}
 
   private final LiveClient live;
   private final QuickPlaces places;
@@ -63,8 +63,8 @@ final class ScreenshotLine {
    * @return what tells {@code vanilla} and then the player
    */
   Consumer<Component> tellToo(Minecraft minecraft, Consumer<Component> vanilla) {
-    Spot spot = QuickPlaces.here(minecraft);
-    if (spot == null) {
+    QuickPlaces.Sighting sighting = places.look(minecraft);
+    if (sighting == null) {
       return vanilla; // The key works on the title screen too.
     }
     return message -> {
@@ -72,7 +72,7 @@ final class ScreenshotLine {
       Path file = savedFile(message);
       if (file != null) {
         Photo photo = new Photo(file, LocalDateTime.now());
-        minecraft.execute(() -> saved(minecraft, photo, spot));
+        minecraft.execute(() -> saved(minecraft, photo, sighting));
       }
     };
   }
@@ -87,7 +87,7 @@ final class ScreenshotLine {
         : null;
   }
 
-  private void saved(Minecraft minecraft, Photo photo, Spot spot) {
+  private void saved(Minecraft minecraft, Photo photo, QuickPlaces.Sighting sighting) {
     if (minecraft.player == null) {
       return; // Left the world meanwhile.
     }
@@ -95,7 +95,7 @@ final class ScreenshotLine {
       shots.removeFirst();
     }
     int number = live.takeNumber();
-    shots.add(new Shot(number, photo, spot));
+    shots.add(new Shot(number, photo, sighting));
     MutableComponent line =
         Component.empty()
             .append(button("notebook.quick.view", VIEW_COMMAND + number))
@@ -139,7 +139,7 @@ final class ScreenshotLine {
   /** A chat button ran {@code /handynotebook place <number>}. */
   boolean savePlace(Minecraft minecraft, int number, Consumer<Component> reply) {
     Shot shot = shot(number, reply);
-    return shot != null && places.save(minecraft, shot.spot(), reply);
+    return shot != null && places.save(minecraft, shot.sighting().spot(), reply);
   }
 
   private @Nullable Shot shot(int number, Consumer<Component> reply) {

@@ -564,19 +564,26 @@ public final class NotebookClientGameTest implements FabricClientGameTest {
     }
 
     // A file from a later version is shown read-only and never written over.
+    TestWorldSave newerSave;
+    Path file;
     try (TestSingleplayerContext world = context.worldBuilder().create()) {
       world.getConnection().waitForChunksRender();
-      Path file = ownFile(context, world.getWorldSave());
-      String newer =
-          "{\"version\": 2, \"boards\": [{\"title\": \"Future\"}],"
-              + " \"places\": [{\"id\": \"old\", \"name\": \"Old place\", \"x\": 1, \"y\": 2,"
-              + " \"z\": 3}], \"notes\": [{\"text\": \"Old\", \"x\": 0, \"y\": 0}]}";
-      try {
-        Files.createDirectories(file.getParent());
-        Files.writeString(file, newer);
-      } catch (IOException exception) {
-        throw new AssertionError("cannot write " + file, exception);
-      }
+      newerSave = world.getWorldSave();
+      file = ownFile(context, newerSave);
+    }
+    String newer =
+        "{\"version\": 2, \"boards\": [{\"title\": \"Future\"}],"
+            + " \"places\": [{\"id\": \"old\", \"name\": \"Old place\", \"x\": 1, \"y\": 2,"
+            + " \"z\": 3}], \"notes\": [{\"text\": \"Old\", \"x\": 0, \"y\": 0}]}";
+    // Written with the world closed: the notebook is read on joining.
+    try {
+      Files.createDirectories(file.getParent());
+      Files.writeString(file, newer);
+    } catch (IOException exception) {
+      throw new AssertionError("cannot write " + file, exception);
+    }
+    try (TestSingleplayerContext world = newerSave.open()) {
+      world.getConnection().waitForChunksRender();
       openFromPauseMenu(context);
       Notebook future =
           Notebook.EMPTY

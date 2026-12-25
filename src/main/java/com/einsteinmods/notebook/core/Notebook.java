@@ -1,16 +1,20 @@
 package com.einsteinmods.notebook.core;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Everything a player wrote for one world or server: its boards, in the order shown in the sidebar,
  * its corkboards of sticky notes (always one at least), and its places, in the order they were
- * added. Immutable: every change returns a new notebook (unchanged parts are shared). Changes
- * beyond {@link NotebookLimits} return this notebook unchanged; a bad index throws.
+ * added; and which places and shared things are pinned to the game screen. Immutable: every change
+ * returns a new notebook (unchanged parts are shared). Changes beyond {@link NotebookLimits} return
+ * this notebook unchanged; a bad index throws.
  */
-public record Notebook(List<Board> boards, List<NoteBoard> noteBoards, List<Place> places) {
+public record Notebook(
+    List<Board> boards, List<NoteBoard> noteBoards, List<Place> places, List<ItemPin> itemPins) {
   private static final int NOT_FOUND = -1;
 
   public static final Notebook EMPTY = new Notebook(List.of(), List.of(), List.of());
@@ -19,6 +23,31 @@ public record Notebook(List<Board> boards, List<NoteBoard> noteBoards, List<Plac
     boards = List.copyOf(boards);
     noteBoards = noteBoards.isEmpty() ? List.of(NoteBoard.FIRST) : List.copyOf(noteBoards);
     places = List.copyOf(places);
+    itemPins = pinsThatStand(itemPins, places);
+  }
+
+  /** The first pin of each thing, at most {@link Pin#MAX}, without those of places now gone. */
+  private static List<ItemPin> pinsThatStand(List<ItemPin> pins, List<Place> places) {
+    if (pins.isEmpty()) {
+      return List.of();
+    }
+    Set<ItemRef> known = new HashSet<>();
+    List<ItemPin> kept = new ArrayList<>(pins.size());
+    for (ItemPin each : pins) {
+      ItemRef ref = each.ref();
+      boolean stands =
+          !ref.item().isEmpty()
+              && (ref.live() || places.stream().anyMatch(place -> place.id().equals(ref.item())));
+      if (stands && kept.size() < Pin.MAX && known.add(ref)) {
+        kept.add(each);
+      }
+    }
+    return List.copyOf(kept);
+  }
+
+  /** A notebook with nothing pinned but what its cards and notes say. */
+  public Notebook(List<Board> boards, List<NoteBoard> noteBoards, List<Place> places) {
+    this(boards, noteBoards, places, List.of());
   }
 
   /** A notebook without places. */
@@ -53,7 +82,7 @@ public record Notebook(List<Board> boards, List<NoteBoard> noteBoards, List<Plac
     }
     List<Board> next = new ArrayList<>(boards);
     next.add(board);
-    return new Notebook(next, noteBoards, places);
+    return new Notebook(next, noteBoards, places, itemPins);
   }
 
   public int cardCount() {
@@ -110,10 +139,104 @@ public record Notebook(List<Board> boards, List<NoteBoard> noteBoards, List<Plac
         place.board(), boards.get(place.board()).withCardRemoved(place.column(), place.card()));
   }
 
+  /**
+   * What is pinned to the game screen, at most {@link Pin#MAX}: cards, then notes, in the
+   * notebook's order, then places and shared things in the order they were pinned. Walks the whole
+   * notebook: call it when the notebook changes, not per frame.
+   */
+  public List<Pinned> pinned() {
+    List<Pinned> pinned = new ArrayList<>();
+    for (Board board : boards) {
+      for (Column column : board.columns()) {
+        for (Card card : column.cards()) {
+          Pin pin = card.pin();
+          if (pin != null) {
+            pinned.add(new Pinned.OfCard(card, pin));
+          }
+        }
+      }
+    }
+    for (NoteBoard board : noteBoards) {
+      for (StickyNote note : board.notes()) {
+        Pin pin = note.pin();
+        if (pin != null) {
+          pinned.add(new Pinned.OfNote(note, pin));
+        }
+      }
+    }
+    for (ItemPin item : itemPins) {
+      pinned.add(new Pinned.OfItem(item.ref(), item.pin()));
+    }
+    return pinned.size() <= Pin.MAX ? pinned : List.copyOf(pinned.subList(0, Pin.MAX));
+  }
+
+  /** Moves something pinned, or unpins it (null); this notebook if it is no longer there. */
+  public Notebook withPin(Pinned pinned, @Nullable Pin pin) {
+    return switch (pinned) {
+      case Pinned.OfCard(Card card, Pin old) -> {
+        CardPlace place = find(card);
+        yield place == null ? this : withCardReplaced(place, card.withPin(pin));
+      }
+      case Pinned.OfNote(StickyNote note, Pin old) -> withNotePin(note, pin);
+      case Pinned.OfItem(ItemRef ref, Pin old) ->
+          itemPin(ref) == null ? this : withItemPin(ref, pin);
+    };
+  }
+
+  /** Where a place or shared thing is pinned, or null. */
+  public @Nullable Pin itemPin(ItemRef ref) {
+    for (ItemPin each : itemPins) {
+      if (each.ref().equals(ref)) {
+        return each.pin();
+      }
+    }
+    return null;
+  }
+
+  /** Pins a place or shared thing, moves its pin, or unpins it (null). */
+  public Notebook withItemPin(ItemRef ref, @Nullable Pin pin) {
+    List<ItemPin> next = new ArrayList<>(itemPins);
+    int index = 0;
+    while (index < next.size() && !next.get(index).ref().equals(ref)) {
+      index++;
+    }
+    if (index == next.size()) {
+      if (pin == null) {
+        return this;
+      }
+      next.add(new ItemPin(ref, pin));
+    } else if (pin == null) {
+      next.remove(index);
+    } else {
+      next.set(index, new ItemPin(ref, pin));
+    }
+    return new Notebook(boards, noteBoards, places, next);
+  }
+
+  /** Unpins everything of a live board or list the player no longer has. */
+  public Notebook withoutPinsOf(String board) {
+    List<ItemPin> next =
+        itemPins.stream().filter(each -> !each.ref().board().equals(board)).toList();
+    return next.size() == itemPins.size() ? this : new Notebook(boards, noteBoards, places, next);
+  }
+
+  private Notebook withNotePin(StickyNote note, @Nullable Pin pin) {
+    for (int board = 0; board < noteBoards.size(); board++) {
+      List<StickyNote> notes = noteBoards.get(board).notes();
+      for (int index = 0; index < notes.size(); index++) {
+        if (notes.get(index) == note) {
+          return withNoteBoardReplaced(
+              board, noteBoards.get(board).withNoteReplaced(index, note.withPin(pin)));
+        }
+      }
+    }
+    return this;
+  }
+
   public Notebook withBoardReplaced(int board, Board replacement) {
     List<Board> next = new ArrayList<>(boards);
     next.set(board, replacement);
-    return new Notebook(next, noteBoards, places);
+    return new Notebook(next, noteBoards, places, itemPins);
   }
 
   /**
@@ -132,7 +255,7 @@ public record Notebook(List<Board> boards, List<NoteBoard> noteBoards, List<Plac
   public Notebook withBoardRemoved(int board) {
     List<Board> next = new ArrayList<>(boards);
     next.remove(board);
-    return new Notebook(next, noteBoards, places);
+    return new Notebook(next, noteBoards, places, itemPins);
   }
 
   public boolean canAddNoteBoard() {
@@ -147,20 +270,20 @@ public record Notebook(List<Board> boards, List<NoteBoard> noteBoards, List<Plac
     }
     List<NoteBoard> next = new ArrayList<>(noteBoards);
     next.add(board);
-    return new Notebook(boards, next, places);
+    return new Notebook(boards, next, places, itemPins);
   }
 
   public Notebook withNoteBoardReplaced(int board, NoteBoard replacement) {
     List<NoteBoard> next = new ArrayList<>(noteBoards);
     next.set(board, replacement);
-    return new Notebook(boards, next, places);
+    return new Notebook(boards, next, places, itemPins);
   }
 
   /** Removes a corkboard and its notes; the last one leaves an empty one in its place. */
   public Notebook withNoteBoardRemoved(int board) {
     List<NoteBoard> next = new ArrayList<>(noteBoards);
     next.remove(board);
-    return new Notebook(boards, next, places);
+    return new Notebook(boards, next, places, itemPins);
   }
 
   /** The index of this very corkboard (see {@link #indexOf(Board)}), or -1. */
@@ -208,7 +331,7 @@ public record Notebook(List<Board> boards, List<NoteBoard> noteBoards, List<Plac
     }
     List<Place> next = new ArrayList<>(places);
     next.add(placeIndex(place.id()) == NOT_FOUND ? place : place.withId(Place.newId()));
-    return new Notebook(boards, noteBoards, next);
+    return new Notebook(boards, noteBoards, next, itemPins);
   }
 
   /** The place with this id, or null (no such place: deleted, or an empty id). */
@@ -234,7 +357,7 @@ public record Notebook(List<Board> boards, List<NoteBoard> noteBoards, List<Plac
   public Notebook withPlaceReplaced(int place, Place replacement) {
     List<Place> next = new ArrayList<>(places);
     next.set(place, replacement.withId(places.get(place).id()));
-    return new Notebook(boards, noteBoards, next);
+    return new Notebook(boards, noteBoards, next, itemPins);
   }
 
   /**
@@ -245,6 +368,6 @@ public record Notebook(List<Board> boards, List<NoteBoard> noteBoards, List<Plac
   public Notebook withPlaceRemoved(int place) {
     List<Place> next = new ArrayList<>(places);
     next.remove(place);
-    return new Notebook(boards, noteBoards, next);
+    return new Notebook(boards, noteBoards, next, itemPins);
   }
 }

@@ -66,6 +66,7 @@ class LiveMessagesTest {
                 new LiveRequest.Hello(),
                 new LiveRequest.View("b"),
                 new LiveRequest.Unview(),
+                new LiveRequest.Follow(List.of(new ItemRef("b", "c"), new ItemRef("p", "hub"))),
                 new LiveRequest.Point(new Pointer("k", "c", false, 12, 34)),
                 new LiveRequest.Point(new Pointer("k", "", true, 0, 3)),
                 new LiveRequest.Point(Pointer.AWAY),
@@ -115,6 +116,10 @@ class LiveMessagesTest {
             new LiveUpdate.Created(3, "b"),
             new LiveUpdate.PhotoAdded("b", 5, "Trip", BEA, "Bea"),
             new LiveUpdate.PhotoData("b", "f"),
+            new LiveUpdate.Following(),
+            new LiveUpdate.Item(new ItemRef("b", "c"), new Followed(CARD, HUB)),
+            new LiveUpdate.Item(new ItemRef("p", "hub"), new Followed(null, HUB)),
+            new LiveUpdate.Item(new ItemRef("b", "c"), Followed.GONE),
             new LiveUpdate.Invited("b", "Base", BEA, "Bea", LiveRole.VIEW),
             new LiveUpdate.Members(
                 "b",

@@ -3,6 +3,7 @@ package com.einsteinmods.notebook.client;
 import com.einsteinmods.notebook.core.Board;
 import com.einsteinmods.notebook.core.BoardChange;
 import com.einsteinmods.notebook.core.Card;
+import com.einsteinmods.notebook.core.ItemRef;
 import com.einsteinmods.notebook.core.LiveCard;
 import com.einsteinmods.notebook.core.LiveColumn;
 import com.einsteinmods.notebook.core.LiveContent;
@@ -68,6 +69,15 @@ final class LiveBoard implements BoardSource {
   @Override
   public Team team() {
     return live.team(about.entry().board());
+  }
+
+  private ItemRef ref(String card) {
+    return new ItemRef(about.entry().board(), card);
+  }
+
+  @Override
+  public boolean pinned(int column, int index) {
+    return live.pins().pinned(ref(cardId(column, index)));
   }
 
   private @Nullable Place linked(Card card) {
@@ -218,6 +228,11 @@ final class LiveBoard implements BoardSource {
           String text = card.subtasks().get(subtask).text();
           change(new BoardChange.TickSubtask(id, subtask, text, done));
         }
+      }
+
+      @Override
+      public void togglePin() {
+        live.pins().toggle(ref(id));
       }
     };
   }

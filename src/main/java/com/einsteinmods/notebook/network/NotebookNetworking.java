@@ -1,6 +1,9 @@
 package com.einsteinmods.notebook.network;
 
+import com.einsteinmods.notebook.core.Landmark;
+import com.einsteinmods.notebook.core.NotebookLimits;
 import com.einsteinmods.notebook.core.ShareRateLimit;
+import com.einsteinmods.notebook.server.Landmarks;
 import com.einsteinmods.notebook.server.LiveBoards;
 import com.einsteinmods.notebook.server.OwnNotebooks;
 import com.einsteinmods.notebook.server.ShareRelay;
@@ -33,6 +36,9 @@ public final class NotebookNetworking {
 
   /** The same for players' own notebooks: without it they stay on the player's computer. */
   static final String OWN_PROTOCOL = "own1";
+
+  /** Asking which structure one is in: without it, quick places are named after the biome. */
+  static final String LANDMARK_PROTOCOL = "landmark1";
 
   private static final long NANOS_PER_MILLI = 1_000_000L;
 
@@ -86,6 +92,7 @@ public final class NotebookNetworking {
         (payload, context) ->
             relay.handle(context.player(), payload, context.server().getPlayerList().getPlayers()));
     registerOwnNotebooks();
+    registerLandmarks();
 
     // A board does not fit vanilla's 32 KB serverbound limit either.
     PayloadTypeRegistry.serverboundPlay()
@@ -119,6 +126,33 @@ public final class NotebookNetworking {
           if (live != null) {
             live.handle(context.player(), payload);
           }
+        });
+  }
+
+  /** Which structure a player is in: only the server knows. */
+  private static void registerLandmarks() {
+    PayloadTypeRegistry.serverboundPlay()
+        .register(LandmarkRequestPayload.TYPE, LandmarkRequestPayload.CODEC);
+    PayloadTypeRegistry.clientboundPlay()
+        .register(LandmarkAnswerPayload.TYPE, LandmarkAnswerPayload.CODEC);
+    ShareRateLimit limit =
+        new ShareRateLimit(
+            NotebookLimits.MAX_LANDMARK_REQUESTS,
+            NotebookLimits.LANDMARK_REQUEST_WINDOW_MILLIS,
+            NotebookNetworking::millis);
+    ServerPlayNetworking.registerGlobalReceiver(
+        LandmarkRequestPayload.TYPE,
+        (payload, context) -> {
+          ServerPlayer player = context.player();
+          Landmark landmark =
+              limit.tryAcquire(player.getUUID())
+                  ? Landmarks.at(player.level(), player.blockPosition())
+                  : null;
+          context
+              .responseSender()
+              .sendPacket(
+                  new LandmarkAnswerPayload(
+                      payload.number(), landmark == null ? "" : landmark.id()));
         });
   }
 

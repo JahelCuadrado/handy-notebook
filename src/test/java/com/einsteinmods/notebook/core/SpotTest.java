@@ -8,15 +8,23 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class SpotTest {
+  private static final String ICON = "minecraft:soul_sand";
+
   private static Spot at(int x, String dimension, String name) {
-    return new Spot(x, 64, -30, dimension, name);
+    return new Spot(x, 64, -30, dimension, name, ICON);
   }
 
   @Test
   void aPlaceKeepsTheBlockTheDimensionAndTheName() {
     Place place = at(120, Place.NETHER, "Soul Sand Valley").toPlace(List.of());
     assertEquals(
-        new Place(place.id(), "Soul Sand Valley", 120, 64, -30, Place.NETHER, "", null), place);
+        new Place(place.id(), "Soul Sand Valley", 120, 64, -30, Place.NETHER, ICON, null), place);
+  }
+
+  @Test
+  void aSpotCalledAnotherWayIsStillTheSameBlock() {
+    Spot spot = at(120, Place.NETHER, "Nether Wastes").called("Nether Fortress", "minecraft:brush");
+    assertEquals(new Spot(120, 64, -30, Place.NETHER, "Nether Fortress", "minecraft:brush"), spot);
   }
 
   @Test

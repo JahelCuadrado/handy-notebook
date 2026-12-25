@@ -14,6 +14,8 @@ import java.util.List;
  * @param autoAlbums the ids of the shared albums every new screenshot goes to without asking
  * @param placesIcon the icon of "My places" (an item id, empty for none)
  * @param photosIcon the icon of "My screenshots"
+ * @param pinsShown whether pinned cards and notes show on the game screen
+ * @param pinsClear whether the world shows through them, those without a choice of their own
  */
 public record Settings(
     PlacesLayout placesLayout,
@@ -22,12 +24,14 @@ public record Settings(
     Look look,
     List<String> autoAlbums,
     String placesIcon,
-    String photosIcon) {
+    String photosIcon,
+    boolean pinsShown,
+    boolean pinsClear) {
   /** Most kept; past it the oldest choice is forgotten (and asks again). */
   public static final int MAX_AUTO_ALBUMS = 32;
 
   public static final Settings DEFAULT =
-      new Settings(PlacesLayout.LIST, true, true, Look.BOOK, List.of(), "", "");
+      new Settings(PlacesLayout.LIST, true, true, Look.BOOK, List.of(), "", "", true, false);
 
   public Settings {
     autoAlbums = List.copyOf(autoAlbums);
@@ -37,32 +41,106 @@ public record Settings(
 
   public Settings withPlacesLayout(PlacesLayout layout) {
     return new Settings(
-        layout, placesHereOnly, liveCursors, look, autoAlbums, placesIcon, photosIcon);
+        layout,
+        placesHereOnly,
+        liveCursors,
+        look,
+        autoAlbums,
+        placesIcon,
+        photosIcon,
+        pinsShown,
+        pinsClear);
   }
 
   public Settings withPlacesHereOnly(boolean hereOnly) {
     return new Settings(
-        placesLayout, hereOnly, liveCursors, look, autoAlbums, placesIcon, photosIcon);
+        placesLayout,
+        hereOnly,
+        liveCursors,
+        look,
+        autoAlbums,
+        placesIcon,
+        photosIcon,
+        pinsShown,
+        pinsClear);
   }
 
   public Settings withLiveCursors(boolean shown) {
     return new Settings(
-        placesLayout, placesHereOnly, shown, look, autoAlbums, placesIcon, photosIcon);
+        placesLayout,
+        placesHereOnly,
+        shown,
+        look,
+        autoAlbums,
+        placesIcon,
+        photosIcon,
+        pinsShown,
+        pinsClear);
   }
 
   public Settings withLook(Look chosen) {
     return new Settings(
-        placesLayout, placesHereOnly, liveCursors, chosen, autoAlbums, placesIcon, photosIcon);
+        placesLayout,
+        placesHereOnly,
+        liveCursors,
+        chosen,
+        autoAlbums,
+        placesIcon,
+        photosIcon,
+        pinsShown,
+        pinsClear);
   }
 
   public Settings withPlacesIcon(String icon) {
     return new Settings(
-        placesLayout, placesHereOnly, liveCursors, look, autoAlbums, icon, photosIcon);
+        placesLayout,
+        placesHereOnly,
+        liveCursors,
+        look,
+        autoAlbums,
+        icon,
+        photosIcon,
+        pinsShown,
+        pinsClear);
   }
 
   public Settings withPhotosIcon(String icon) {
     return new Settings(
-        placesLayout, placesHereOnly, liveCursors, look, autoAlbums, placesIcon, icon);
+        placesLayout,
+        placesHereOnly,
+        liveCursors,
+        look,
+        autoAlbums,
+        placesIcon,
+        icon,
+        pinsShown,
+        pinsClear);
+  }
+
+  public Settings withPinsShown(boolean shown) {
+    return new Settings(
+        placesLayout,
+        placesHereOnly,
+        liveCursors,
+        look,
+        autoAlbums,
+        placesIcon,
+        photosIcon,
+        shown,
+        pinsClear);
+  }
+
+  public Settings withPinsClear(boolean clear) {
+    return new Settings(
+        placesLayout,
+        placesHereOnly,
+        liveCursors,
+        look,
+        autoAlbums,
+        placesIcon,
+        photosIcon,
+        pinsShown,
+        clear);
   }
 
   /** With every new screenshot going to this album, or not. */
@@ -76,6 +154,14 @@ public record Settings(
       }
     }
     return new Settings(
-        placesLayout, placesHereOnly, liveCursors, look, next, placesIcon, photosIcon);
+        placesLayout,
+        placesHereOnly,
+        liveCursors,
+        look,
+        next,
+        placesIcon,
+        photosIcon,
+        pinsShown,
+        pinsClear);
   }
 }

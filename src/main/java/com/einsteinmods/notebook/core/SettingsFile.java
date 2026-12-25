@@ -23,7 +23,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * The {@link Settings} file, {@value StoragePaths#SETTINGS_FILE} in the game folder: {@code
  * {"places_layout": "grid", "places_here_only": true, "live_cursors": true, "look": "book",
- * "auto_albums": [], "places_icon": "minecraft:map", "photos_icon": ""}}.
+ * "auto_albums": [], "places_icon": "minecraft:map", "photos_icon": "", "pins_shown": true,
+ * "pins_clear": false}}.
  *
  * <p>Reading is whitelist-first and never fails: only known fields with known values are read;
  * anything else (unknown fields or values, wrong types, a file that is not strict JSON or not an
@@ -42,6 +43,8 @@ public final class SettingsFile {
   private static final String AUTO_ALBUMS_KEY = "auto_albums";
   private static final String PLACES_ICON_KEY = "places_icon";
   private static final String PHOTOS_ICON_KEY = "photos_icon";
+  private static final String PINS_SHOWN_KEY = "pins_shown";
+  private static final String PINS_CLEAR_KEY = "pins_clear";
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
   private static final TypeAdapter<JsonElement> ELEMENTS = GSON.getAdapter(JsonElement.class);
 
@@ -58,6 +61,8 @@ public final class SettingsFile {
     root.add(AUTO_ALBUMS_KEY, albums);
     root.addProperty(PLACES_ICON_KEY, settings.placesIcon());
     root.addProperty(PHOTOS_ICON_KEY, settings.photosIcon());
+    root.addProperty(PINS_SHOWN_KEY, settings.pinsShown());
+    root.addProperty(PINS_CLEAR_KEY, settings.pinsClear());
     return GSON.toJson(root);
   }
 
@@ -84,7 +89,9 @@ public final class SettingsFile {
         Look.byId(text(root, LOOK_KEY)),
         albums(root.get(AUTO_ALBUMS_KEY)),
         text(root, PLACES_ICON_KEY),
-        text(root, PHOTOS_ICON_KEY));
+        text(root, PHOTOS_ICON_KEY),
+        bool(root, PINS_SHOWN_KEY, Settings.DEFAULT.pinsShown()),
+        bool(root, PINS_CLEAR_KEY, Settings.DEFAULT.pinsClear()));
   }
 
   private static List<String> albums(@Nullable JsonElement value) {

@@ -61,6 +61,10 @@ public final class LiveMessages {
 
   private static final String HELLO = "hello";
   private static final String VIEW = "view";
+  private static final String FOLLOW = "follow";
+  private static final String FOLLOWING = "following";
+  private static final String ITEMS = "items";
+  private static final String ITEM = "item";
   private static final String UNVIEW = "unview";
   private static final String EDIT = "edit";
   private static final String END_EDIT = "end_edit";
@@ -256,6 +260,15 @@ public final class LiveMessages {
           case LiveRequest.Hello() -> kind(HELLO);
           case LiveRequest.View(String board) -> about(VIEW, board);
           case LiveRequest.Unview() -> kind(UNVIEW);
+          case LiveRequest.Follow(List<ItemRef> items) -> {
+            JsonObject object = kind(FOLLOW);
+            JsonArray list = new JsonArray();
+            for (ItemRef each : items) {
+              list.add(withRef(new JsonObject(), each));
+            }
+            object.add(ITEMS, list);
+            yield object;
+          }
           case LiveRequest.Point(Pointer pointer) -> withPointer(kind(POINT), pointer);
           case LiveRequest.Edit(String board, String card) -> with(about(EDIT, board), CARD, card);
           case LiveRequest.EndEdit(String board, String card) ->
@@ -309,6 +322,15 @@ public final class LiveMessages {
         switch (NotebookJson.string(json, KIND)) {
           case HELLO -> new LiveRequest.Hello();
           case UNVIEW -> new LiveRequest.Unview();
+          case FOLLOW -> {
+            List<ItemRef> items = new ArrayList<>();
+            for (JsonElement element : NotebookJson.array(json, ITEMS)) {
+              if (element instanceof JsonObject object && items.size() < Pin.MAX) {
+                items.add(ref(object));
+              }
+            }
+            yield new LiveRequest.Follow(items);
+          }
           case CREATE -> {
             List<LiveRequest.Guest> guests = new ArrayList<>();
             for (JsonElement element : NotebookJson.array(json, GUESTS)) {
@@ -472,6 +494,19 @@ public final class LiveMessages {
       }
       case LiveUpdate.PhotoData(String board, String photo) ->
           with(about(PHOTO_DATA, board), PHOTO, photo);
+      case LiveUpdate.Following() -> kind(FOLLOWING);
+      case LiveUpdate.Item(ItemRef ref, Followed now) -> {
+        JsonObject object = withRef(kind(ITEM), ref);
+        Card card = now.card();
+        if (card != null) {
+          object.add(CONTENT, LiveJson.writeCard(card));
+        }
+        Place place = now.place();
+        if (place != null) {
+          object.add(PLACE, NotebookJson.writePlace(place));
+        }
+        yield object;
+      }
       case LiveUpdate.Final(String board) -> about(FINAL, board);
     };
   }
@@ -588,6 +623,15 @@ public final class LiveMessages {
                 board, LiveJson.integer(json, NUMBER), line(json, TITLE), player, line(json, WHO));
       }
       case PHOTO_DATA -> new LiveUpdate.PhotoData(board, id(json, PHOTO));
+      case FOLLOWING -> new LiveUpdate.Following();
+      case ITEM ->
+          new LiveUpdate.Item(
+              ref(json),
+              new Followed(
+                  json.get(CONTENT) instanceof JsonObject card ? LiveJson.readCard(card) : null,
+                  json.get(PLACE) instanceof JsonObject place
+                      ? NotebookJson.readPlace(place)
+                      : null));
       case FINAL -> new LiveUpdate.Final(board);
       default -> null;
     };
@@ -609,6 +653,14 @@ public final class LiveMessages {
 
   private static JsonObject kind(String kind) {
     return with(new JsonObject(), KIND, kind);
+  }
+
+  private static JsonObject withRef(JsonObject json, ItemRef ref) {
+    return with(with(json, BOARD, ref.board()), ITEM, ref.item());
+  }
+
+  private static ItemRef ref(JsonObject json) {
+    return new ItemRef(NotebookJson.string(json, BOARD), NotebookJson.string(json, ITEM));
   }
 
   private static JsonObject about(String kind, String board) {

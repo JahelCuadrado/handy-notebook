@@ -29,8 +29,9 @@ import org.jspecify.annotations.Nullable;
  * Edits one place, or writes a new one: name, X, Y and Z (whole numbers, kept within the world
  * border), dimension, "My position" (fills X, Y, Z and the dimension from where the player stands),
  * icon (opens the {@link ItemPickerScreen}; labelled "Icon", a faded compass while there is none)
- * and colour; then Save, Cancel and, for an existing place, Delete after a confirmation (cards
- * linked to it stay, without the place).
+ * and colour; for an existing place, writing it in the chat ({@link PlaceChat}); then Save, Cancel
+ * and, for an existing place, Delete after a confirmation (cards linked to it stay, without the
+ * place).
  *
  * <p>Save is only active with a name and three valid coordinates; a coordinate that is not a whole
  * number turns red. Enter saves from the name box. What was typed survives the item picker, the
@@ -59,6 +60,8 @@ public final class PlaceEditScreen extends PaperScreen {
   private static final Component NO_COLOR = Component.translatable("notebook.color.none");
   private static final Component SAVE = Component.translatable("notebook.save");
   private static final Component DELETE = Component.translatable("notebook.place.delete");
+  private static final Component CHAT_SELF = Component.translatable("notebook.place.chat.self");
+  private static final Component CHAT_ALL = Component.translatable("notebook.place.chat.all");
   private static final Component[] AXIS_NAMES = {
     Component.literal("X"), Component.literal("Y"), Component.literal("Z")
   };
@@ -84,6 +87,12 @@ public final class PlaceEditScreen extends PaperScreen {
   private @Nullable Button saveButton;
   private @Nullable Button backButton;
   private @Nullable Button shareButton;
+  private @Nullable Button chatSelfButton;
+  private @Nullable Button chatAllButton;
+
+  /** Told to everyone once per visit: a second click would only repeat the line. */
+  private boolean toldAll;
+
   private int left;
   private int[] axisWidths = new int[AXES];
   private int axisLabelY;
@@ -211,6 +220,9 @@ public final class PlaceEditScreen extends PaperScreen {
       swatches.add(addRenderableWidget(each));
     }
     choose(placeColor);
+    if (initial != null) {
+      initChatButtons(y + ColorSwatch.stripHeight(panel, true) + SECTION_GAP);
+    }
 
     initButtons(height - MARGIN - FIELD_HEIGHT);
     name.setResponder(this::nameTyped);
@@ -219,6 +231,27 @@ public final class PlaceEditScreen extends PaperScreen {
       axisTyped(axis, axisTexts[axis]);
     }
     lockIfReadOnly();
+  }
+
+  /** Writing the place in the chat: only for this player, or as their message to everyone. */
+  private void initChatButtons(int y) {
+    ButtonRow row = new ButtonRow(font, left, panel, CHAT_SELF, CHAT_ALL);
+    chatSelfButton =
+        addRenderableWidget(
+            PaperButton.builder(CHAT_SELF, button -> PlaceChat.toSelf(minecraft, typedPlace()))
+                .bounds(row.x(0), y, row.width(0), FIELD_HEIGHT)
+                .build());
+    chatAllButton =
+        addRenderableWidget(
+            PaperButton.builder(
+                    CHAT_ALL,
+                    button -> {
+                      toldAll = true;
+                      updateSave();
+                      PlaceChat.toAll(minecraft, typedPlace());
+                    })
+                .bounds(row.x(1), y, row.width(1), FIELD_HEIGHT)
+                .build());
   }
 
   private void initButtons(int buttonsY) {
@@ -297,7 +330,9 @@ public final class PlaceEditScreen extends PaperScreen {
         box.setEditable(false);
       } else if (child instanceof AbstractWidget widget
           && child != backButton
-          && child != shareButton) {
+          && child != shareButton
+          && child != chatSelfButton
+          && child != chatAllButton) {
         widget.active = false;
       }
     }
@@ -339,6 +374,14 @@ public final class PlaceEditScreen extends PaperScreen {
     Button share = shareButton;
     if (share != null) {
       share.active = ShareScreen.available() && complete();
+    }
+    Button chatSelf = chatSelfButton;
+    if (chatSelf != null) {
+      chatSelf.active = minecraft.player != null && complete();
+    }
+    Button chatAll = chatAllButton;
+    if (chatAll != null) {
+      chatAll.active = minecraft.player != null && !toldAll && complete();
     }
   }
 
