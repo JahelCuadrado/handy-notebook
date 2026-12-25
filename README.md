@@ -8,6 +8,12 @@
 
 <br>
 
+<img src="docs/media/always-in-sight.webp" alt="Always in sight: pin cards, notes and places to your screen" width="100%">
+
+**Always in sight: pin cards, notes and places to your screen**
+
+<br>
+
 <img src="docs/media/plan-your-builds.webp" alt="Plan your builds: add cards, tick them off, drag them along" width="100%">
 
 **Plan your builds: add cards, tick them off, drag them along**

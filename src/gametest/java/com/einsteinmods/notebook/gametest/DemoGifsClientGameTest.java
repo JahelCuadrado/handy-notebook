@@ -6,6 +6,7 @@ import static com.einsteinmods.notebook.gametest.NotebookClientGameTest.notebook
 
 import com.einsteinmods.notebook.client.CardEditScreen;
 import com.einsteinmods.notebook.client.NoteEditScreen;
+import com.einsteinmods.notebook.client.NotebookClient;
 import com.einsteinmods.notebook.client.NotebookScreen;
 import com.einsteinmods.notebook.client.PhotoScreen;
 import com.einsteinmods.notebook.client.PlaceEditScreen;
@@ -49,11 +50,13 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.ByteArrayTag;
 import net.minecraft.nbt.CompoundTag;
@@ -76,6 +79,11 @@ import org.jspecify.annotations.Nullable;
  */
 public final class DemoGifsClientGameTest implements FabricClientGameTest {
   private static final String FRAMES_PROPERTY = "notebook.demoFramesDir";
+
+  /** The only clip to record ({@code -PdemoClip=always-in-sight}); every one without it. */
+  private static final String CLIP_PROPERTY = "notebook.demoClip";
+
+  private static final String PINNED_CLIP = "always-in-sight";
   private static final String SEED = "2026";
   private static final String BOARD = "village-board";
   private static final String ALBUM = "world-album";
@@ -113,6 +121,10 @@ public final class DemoGifsClientGameTest implements FabricClientGameTest {
     return System.getProperty(FRAMES_PROPERTY) != null;
   }
 
+  private static boolean pinnedOnly() {
+    return PINNED_CLIP.equals(System.getProperty(CLIP_PROPERTY));
+  }
+
   @Override
   public void runTest(ClientGameTestContext context) {
     if (!recording()) {
@@ -145,7 +157,7 @@ public final class DemoGifsClientGameTest implements FabricClientGameTest {
         world.getServer().runCommand(command);
       }
       views = world.getServer().computeOnServer(server -> views(server.overworld()));
-      for (View view : views) {
+      for (View view : pinnedOnly() ? List.<View>of() : views) {
         // The second view is the one photographed on camera.
         if (view != views.get(1)) {
           look(context, world, view);
@@ -157,6 +169,10 @@ public final class DemoGifsClientGameTest implements FabricClientGameTest {
     try (TestSingleplayerContext world = save.open()) {
       look(context, world, views.getFirst());
       context.runOnClient(client -> client.gui.hud.getChat().clearMessages(false));
+      alwaysInSight(context, frames);
+      if (pinnedOnly()) {
+        return;
+      }
       oneClickAway(context, frames);
       planYourBuilds(context, frames);
       stickyNotes(context, frames);
@@ -413,14 +429,70 @@ public final class DemoGifsClientGameTest implements FabricClientGameTest {
   // ---------------------------------------------------------------------------------------------
   // The clips.
 
-  private void oneClickAway(ClientGameTestContext context, Path frames) {
-    // Off camera: the notebook of someone who has played for a while.
+  /** A card, a note and a place pinned, seen while flying and arranged over the inventory. */
+  private void alwaysInSight(ClientGameTestContext context, Path frames) {
+    ownNotebook(context);
+    rest(context, 1);
+    start(frames, PINNED_CLIP);
+    hold(context, 6);
+    pinAt(context, screen -> screen.cardCentre(1, 0), screen -> screen.cardPin(1, 0));
+    clickAt(context, NotebookScreen::notesRow);
+    hold(context, 1);
+    pinAt(context, screen -> screen.noteCentre(2), screen -> screen.notePin(2));
+    clickAt(context, NotebookScreen::placesRow);
+    hold(context, 1);
+    pinAt(context, screen -> screen.placeRowCentre(0), screen -> screen.placePin(0));
+    context.setScreen(() -> null);
+    hold(context, 6);
+    // Backwards, so the village stays in view.
+    context.getInput().holdKey(options -> options.keyDown);
+    hold(context, 12);
+    context.getInput().releaseKey(options -> options.keyDown);
+    hold(context, 2);
+    centre(context);
+    context.setScreen(() -> new InventoryScreen(Minecraft.getInstance().player));
+    hold(context, 5);
+    int[] note = context.computeOnClient(NotebookClient::pinBounds)[1];
+    int width = context.computeOnClient(client -> client.getWindow().getGuiScaledWidth());
+    dragGui(
+        context,
+        new int[] {note[0] + 20, note[1] + note[3] / 2},
+        new int[] {width - note[2] + 16, note[3] / 2 + 4});
+    hold(context, 4);
+    toGui(
+        context,
+        context.computeOnClient(client -> NotebookClient.pinClearButton(client, 2)),
+        POINTER_FRAMES);
+    hold(context, 2);
+    press(context);
+    hold(context, 6);
+    context.setScreen(() -> null);
+    hold(context, 14);
+  }
+
+  /** Points at a thing, so its pin comes out, and clicks the pin. */
+  private void pinAt(
+      ClientGameTestContext context,
+      Function<NotebookScreen, int[]> thing,
+      Function<NotebookScreen, int[]> pin) {
+    toGui(context, at(context, thing), POINTER_FRAMES);
+    hold(context, 1);
+    clickAt(context, pin);
+    hold(context, 4);
+  }
+
+  /** Off camera: opens the notebook of someone who has played for a while, nothing pinned. */
+  private static void ownNotebook(ClientGameTestContext context) {
     context.setScreen(() -> new PauseScreen(true));
     context.waitTicks(5);
     context.clickScreenButton("notebook.button");
     context.waitForScreen(NotebookScreen.class);
     context.runOnClient(
         client -> notebookScreen(client).replaceNotebook(notebook(client.player.blockPosition())));
+  }
+
+  private void oneClickAway(ClientGameTestContext context, Path frames) {
+    ownNotebook(context);
     context.getInput().pressKey(InputConstants.KEY_ESCAPE);
     context.waitForScreen(PauseScreen.class);
     context.setScreen(() -> null);
@@ -742,7 +814,11 @@ public final class DemoGifsClientGameTest implements FabricClientGameTest {
       Function<NotebookScreen, int[]> from,
       Function<NotebookScreen, int[]> to) {
     int[] end = at(context, to);
-    toGui(context, at(context, from), POINTER_FRAMES);
+    dragGui(context, at(context, from), end);
+  }
+
+  private void dragGui(ClientGameTestContext context, int[] from, int[] end) {
+    toGui(context, from, POINTER_FRAMES);
     context.getInput().holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
     hold(context, 1);
     toGui(context, end, DRAG_FRAMES);
