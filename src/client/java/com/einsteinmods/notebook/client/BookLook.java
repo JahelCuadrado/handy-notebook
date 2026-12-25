@@ -41,6 +41,9 @@ final class BookLook {
   private static final Identifier NOTE_CORNER = texture("note_corner");
   private static final Identifier BOOKMARK = sprite("bookmark");
 
+  /** The square the open section's arrow is drawn in. */
+  static final int ARROW_SIZE = 5;
+
   /** The plain look's corkboard, darkened so coloured notes stand out. */
   private static final Identifier PLANKS =
       Identifier.withDefaultNamespace("textures/block/spruce_planks.png");
@@ -79,6 +82,12 @@ final class BookLook {
   private static final int BOOKMARK_HEIGHT = 18;
   private static final int WHITE = 0xFFFFFFFF;
 
+  /** How much of a see-through paper is left: less, and its ink is lost over a dark world. */
+  private static final int CLEAR_ALPHA = 0xA6;
+
+  private static final int ALPHA_SHIFT = 24;
+  private static final int RGB = 0xFFFFFF;
+
   private BookLook() {}
 
   /** The textures that change with the colour of the pages. */
@@ -115,6 +124,11 @@ final class BookLook {
   static void use(Look look) {
     book = look != Look.PLAIN;
     pages = look == Look.DARK_BOOK ? Pages.DARK : Pages.LIGHT;
+  }
+
+  /** Whether things are drawn on dark paper or panels. */
+  static boolean dark() {
+    return !book || pages == Pages.DARK;
   }
 
   private static int pick(int light, int dark, int plain) {
@@ -156,6 +170,14 @@ final class BookLook {
 
   static int blueInk() {
     return pick(0xFF1F4F86, 0xFF92C4F2, 0xFF9FD8FF);
+  }
+
+  /** "+ New …" and "+ Add card": quiet until the mouse is over them. */
+  static int addInk(boolean active, boolean hovered) {
+    if (!active) {
+      return disabledInk();
+    }
+    return hovered ? blueInk() : fadedInk();
   }
 
   static int greenInk() {
@@ -368,8 +390,15 @@ final class BookLook {
     }
   }
 
+  /** The colour of a paper, as it is or see-through. */
+  static int paper(int color, boolean clear) {
+    return clear
+        ? (color >>> ALPHA_SHIFT) * CLEAR_ALPHA / 0xFF << ALPHA_SHIFT | color & RGB
+        : color;
+  }
+
   /** The turned-up corner of a note, which ends at {@code right} and {@code bottom}. */
-  static void noteCorner(GuiGraphicsExtractor graphics, int right, int bottom) {
+  static void noteCorner(GuiGraphicsExtractor graphics, int right, int bottom, boolean clear) {
     if (!book) {
       return;
     }
@@ -384,7 +413,7 @@ final class BookLook {
         NOTE_CORNER_SIZE,
         NOTE_CORNER_SIZE,
         NOTE_CORNER_SIZE,
-        WHITE);
+        paper(WHITE, clear));
   }
 
   /** The ribbon of the open section, coming out of the cover. */
@@ -400,6 +429,23 @@ final class BookLook {
         y + (rowHeight - BOOKMARK_HEIGHT) / 2,
         width,
         BOOKMARK_HEIGHT);
+  }
+
+  /**
+   * The arrow of the open section, on its ribbon: down with its rows shown, right with them put
+   * away. Three fills.
+   */
+  static void arrow(GuiGraphicsExtractor graphics, int x, int y, boolean down) {
+    int color = ribbonText();
+    for (int step = 0; step <= ARROW_SIZE / 2; step++) {
+      int from = step;
+      int to = ARROW_SIZE - step;
+      if (down) {
+        graphics.fill(x + from, y + 1 + step, x + to, y + 2 + step, color);
+      } else {
+        graphics.fill(x + 1 + step, y + from, x + 2 + step, y + to, color);
+      }
+    }
   }
 
   /** A big sheet on the page, its shadow past its right side and over its foot. */
@@ -452,14 +498,20 @@ final class BookLook {
 
   /** A card's slip of paper, as wide as its texture; a card taller than it repeats the middle. */
   static void card(
-      GuiGraphicsExtractor graphics, int x, int y, int height, boolean hovered, boolean done) {
+      GuiGraphicsExtractor graphics,
+      int x,
+      int y,
+      int height,
+      boolean hovered,
+      boolean done,
+      boolean clear) {
     if (!book) {
       int fill = hovered ? PANEL_CARD_HOVER : done ? PANEL_CARD_DONE : PANEL_CARD;
-      graphics.fill(x, y, x + CARD_WIDTH, y + height, fill);
+      graphics.fill(x, y, x + CARD_WIDTH, y + height, paper(fill, clear));
       graphics.outline(x, y, CARD_WIDTH, height, PANEL_CARD_BORDER);
       return;
     }
-    int tint = hovered ? WHITE : done ? cardDoneTint() : cardTint();
+    int tint = paper(hovered ? WHITE : done ? cardDoneTint() : cardTint(), clear);
     int foot = y + height - CARD_EDGE + PAPER_SHADOW;
     cardPart(
         graphics, x, y, 0, Math.min(height + PAPER_SHADOW, CARD_TEXTURE_HEIGHT) - CARD_EDGE, tint);
@@ -467,6 +519,27 @@ final class BookLook {
       cardPart(graphics, x, top, CARD_EDGE, Math.min(CARD_BODY, foot - top), tint);
     }
     cardPart(graphics, x, foot, CARD_TEXTURE_HEIGHT - CARD_EDGE, CARD_EDGE, tint);
+  }
+
+  /** The paper again over a part of a card the mouse is on, to draw something there cleanly. */
+  static void cardPatch(
+      GuiGraphicsExtractor graphics, int cardX, int cardY, int x, int y, int width, int height) {
+    if (!book) {
+      graphics.fill(x, y, x + width, y + height, PANEL_CARD_HOVER);
+      return;
+    }
+    tile(
+        graphics,
+        pages.card,
+        x,
+        y,
+        x - cardX,
+        y - cardY,
+        width,
+        height,
+        CARD_TEXTURE_WIDTH,
+        CARD_TEXTURE_HEIGHT,
+        WHITE);
   }
 
   private static void cardPart(
@@ -521,6 +594,27 @@ final class BookLook {
         SLIP_SIZE,
         SLIP_SIZE,
         hovered ? WHITE : cardTint());
+  }
+
+  /** {@link #slip} with the world showing through it: one layer, so nothing adds up under it. */
+  static void clearSlip(GuiGraphicsExtractor graphics, int left, int top, int right, int bottom) {
+    if (!book) {
+      graphics.fill(left, top, right, bottom, paper(PANEL, true));
+      return;
+    }
+    graphics.outline(left, top, right - left, bottom - top, slipBorder());
+    tile(
+        graphics,
+        pages.slip,
+        left + 1,
+        top + 1,
+        0,
+        0,
+        right - left - 2,
+        bottom - top - 2,
+        SLIP_SIZE,
+        SLIP_SIZE,
+        paper(cardTint(), true));
   }
 
   /** Draws a texture at its own size, repeating it past its edges. */

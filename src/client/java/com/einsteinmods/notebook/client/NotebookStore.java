@@ -5,6 +5,8 @@ import com.einsteinmods.notebook.core.NotebookFile;
 import com.einsteinmods.notebook.core.NotebookFormatException;
 import com.einsteinmods.notebook.core.NotebookJson;
 import com.einsteinmods.notebook.core.OwnNotebookStatus;
+import com.einsteinmods.notebook.core.Pin;
+import com.einsteinmods.notebook.core.Pinned;
 import com.einsteinmods.notebook.core.SaveQueue;
 import com.einsteinmods.notebook.core.StoragePaths;
 import com.einsteinmods.notebook.network.OwnNotebookAnswerPayload;
@@ -15,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -30,8 +33,8 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 /**
- * This player's own notebook in the world or server they are in: loaded when the notebook opens (or
- * on joining, when the server keeps it), kept in memory while connected, saved when it changes.
+ * This player's own notebook in the world or server they are in: loaded on joining (what is pinned
+ * shows at once) or when the notebook opens, kept in memory while connected, saved when it changes.
  * Calls happen on the client thread, except {@link #worldStarted}/{@link #worldStopped} (integrated
  * server thread), which only swap volatile paths, and {@link #disconnected}, which Fabric may call
  * on the network thread: what loads, changes or saves the notebook is {@code synchronized}, so two
@@ -61,6 +64,7 @@ import org.slf4j.Logger;
  * another toast) if a different notebook is opened and the retry fails too.
  */
 final class NotebookStore {
+  private static final Component PINS_FULL = Component.translatable("notebook.pin.full", Pin.MAX);
   private static final Logger LOGGER = LogUtils.getLogger();
   private static final SystemToast.SystemToastId SAVE_FAILED = new SystemToast.SystemToastId();
   private static final byte[] NO_CONTENT = new byte[0];
@@ -197,6 +201,21 @@ final class NotebookStore {
     return notebook;
   }
 
+  /** Where one more thing pinned to the game screen goes, or null (and says so) with no room. */
+  @Nullable Pin newPin() {
+    List<Pin> pins = notebook.pinned().stream().map(Pinned::pin).toList();
+    if (pins.size() >= Pin.MAX) {
+      LiveClient.tell(Minecraft.getInstance(), PINS_FULL, false);
+      return null;
+    }
+    return Pin.next(pins);
+  }
+
+  /** The pin something gets when its pin icon is clicked: none if it had one. */
+  @Nullable Pin toggled(@Nullable Pin pin) {
+    return pin == null ? newPin() : null;
+  }
+
   /** False when changes could not be kept: the notebook is shown read-only. */
   boolean editable() {
     return editable;
@@ -311,8 +330,8 @@ final class NotebookStore {
 
   /**
    * {@code ClientPlayConnectionEvents.JOIN}: a guest asks for their notebook, so it is here before
-   * they open it. Also after the server reconfigured the connection, which leaves without a
-   * disconnect.
+   * they open it; anyone else's file is read. Also after the server reconfigured the connection,
+   * which leaves without a disconnect.
    */
   synchronized void joined(Minecraft minecraft) {
     if (remote) {
@@ -320,6 +339,8 @@ final class NotebookStore {
     }
     if (keptByServer(minecraft)) {
       ask(minecraft);
+    } else {
+      open(minecraft);
     }
   }
 

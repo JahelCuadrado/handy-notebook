@@ -774,7 +774,15 @@ public final class CardEditScreen extends PaperScreen implements BoardSource.Sav
       }
     }
     return new Card(
-        cardTitle, cardText, cardDone, cardColor, cardIcon, subtasks, cardPlace, cardPeople);
+        cardTitle,
+        cardText,
+        cardDone,
+        cardColor,
+        cardIcon,
+        subtasks,
+        cardPlace,
+        cardPeople,
+        initial == null ? null : initial.pin());
   }
 
   private void confirmDelete() {
@@ -860,8 +868,8 @@ public final class CardEditScreen extends PaperScreen implements BoardSource.Sav
     super.extractRenderState(graphics);
     Component why = stopped == null ? refusal : stopped;
     if (why == null) {
-      BookLook.centred(
-          graphics, font, waiting ? SAVING : title, width / 2, TITLE_Y, BookLook.titleInk());
+      Component shown = waiting ? SAVING : title;
+      BookLook.centred(graphics, font, shown, width / 2, TITLE_Y, BookLook.titleInk());
     } else {
       BookLook.centred(graphics, font, why, width / 2, TITLE_Y, BookLook.redInk());
     }

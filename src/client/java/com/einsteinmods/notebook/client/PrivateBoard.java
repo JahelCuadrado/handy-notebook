@@ -3,6 +3,7 @@ package com.einsteinmods.notebook.client;
 import com.einsteinmods.notebook.core.Board;
 import com.einsteinmods.notebook.core.Card;
 import com.einsteinmods.notebook.core.Notebook;
+import com.einsteinmods.notebook.core.Pin;
 import com.einsteinmods.notebook.core.Place;
 import java.util.List;
 import net.minecraft.network.chat.Component;
@@ -56,6 +57,11 @@ final class PrivateBoard implements BoardSource {
   @Override
   public Team team() {
     return Team.NOBODY;
+  }
+
+  @Override
+  public boolean pinned(int column, int index) {
+    return board().columns().get(column).cards().get(index).pin() != null;
   }
 
   /** Not while the server is taking it: what changed then would be left behind. */
@@ -170,6 +176,14 @@ final class PrivateBoard implements BoardSource {
       @Override
       public void setSubtaskDone(int subtask, boolean done) {
         replaceCard(card.withSubtaskDone(subtask, done));
+      }
+
+      @Override
+      public void togglePin() {
+        Pin next = store.toggled(card.pin());
+        if (next != card.pin()) {
+          replaceCard(card.withPin(next));
+        }
       }
 
       private void replaceCard(Card next) {

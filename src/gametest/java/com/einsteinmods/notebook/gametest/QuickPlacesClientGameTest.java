@@ -2,12 +2,17 @@ package com.einsteinmods.notebook.gametest;
 
 import static com.einsteinmods.notebook.gametest.NotebookClientGameTest.SETTLE_TICKS;
 import static com.einsteinmods.notebook.gametest.NotebookClientGameTest.check;
+import static com.einsteinmods.notebook.gametest.NotebookClientGameTest.checkButtonsFit;
 import static com.einsteinmods.notebook.gametest.NotebookClientGameTest.click;
+import static com.einsteinmods.notebook.gametest.NotebookClientGameTest.guiPoint;
 import static com.einsteinmods.notebook.gametest.NotebookClientGameTest.moveTo;
+import static com.einsteinmods.notebook.gametest.NotebookClientGameTest.openFromPauseMenu;
 import static com.einsteinmods.notebook.gametest.NotebookClientGameTest.ownFile;
 
 import com.einsteinmods.notebook.client.NotebookClient;
+import com.einsteinmods.notebook.client.NotebookScreen;
 import com.einsteinmods.notebook.client.PhotoScreen;
+import com.einsteinmods.notebook.client.PlaceEditScreen;
 import com.einsteinmods.notebook.core.Notebook;
 import com.einsteinmods.notebook.core.NotebookFile;
 import com.einsteinmods.notebook.core.Place;
@@ -17,9 +22,11 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.core.BlockPos;
@@ -34,6 +41,9 @@ public final class QuickPlacesClientGameTest implements FabricClientGameTest {
   private static final String KEY = "key.handynotebook.save_place";
   private static final int X = 800;
   private static final int Y = 200;
+  private static final int FORTRESS_Z = 200;
+  private static final int HELD_Z = 260;
+  private static final int HOLD_TICKS = 25;
   private static final int CHAT_LEFT = 4;
 
   /** From the bottom of the screen to the middle of the newest chat line. */
@@ -48,8 +58,16 @@ public final class QuickPlacesClientGameTest implements FabricClientGameTest {
       world.getConnection().waitForChunksRender();
       Path file = ownFile(context, world.getWorldSave());
       world.getServer().runCommand("gamemode spectator @a");
+      // Before any test takes a screenshot: the folder is still empty.
+      openFromPauseMenu(context);
+      click(context, guiPoint(context, NotebookScreen::photosRow));
+      context.waitTicks(SETTLE_TICKS);
+      context.takeScreenshot("notebook-photos-none");
+      context.setScreen(() -> null);
       fromTheChat(context, world, file);
       withTheKey(context, world, file);
+      inTheChat(context, file);
+      holdingTheScreenshotKey(context, world, file);
     }
   }
 
@@ -82,6 +100,7 @@ public final class QuickPlacesClientGameTest implements FabricClientGameTest {
     List<Place> places = read(file).places();
     check(context, places.stream().map(Place::z).toList(), List.of(0), "where it was taken");
     check(context, places.getFirst().name(), biome(context, 0), "named after its biome");
+    check(context, places.getFirst().icon(), "minecraft:grass_block", "with its icon");
     int shot = context.computeOnClient(client -> NotebookClient.lastShot());
     context.runOnClient(
         client -> client.player.connection.sendCommand("handynotebook place " + shot));
@@ -122,9 +141,76 @@ public final class QuickPlacesClientGameTest implements FabricClientGameTest {
       check(context, positions(file), List.of(0, 100, 150), "each press, but never a block twice");
       List<String> names = read(file).places().stream().map(Place::name).toList();
       check(context, names.stream().distinct().count(), 3L, "every name is different: " + names);
+
+      world
+          .getServer()
+          .runOnServer(
+              server ->
+                  LandmarksGameTest.put(
+                      server.overworld(), "fortress", new BlockPos(X, Y, FORTRESS_Z)));
+      teleport(context, world, FORTRESS_Z);
+      context.getInput().pressKey(key);
+      context.waitTicks(SETTLE_TICKS);
+      context.takeScreenshot("notebook-quick-fortress");
+      Place fortress = read(file).places().getLast();
+      check(
+          context,
+          List.of(fortress.name(), fortress.icon(), fortress.z()),
+          List.of("Nether Fortress", "minecraft:nether_bricks", FORTRESS_Z),
+          "named after the structure the server says");
     } finally {
       bind(context, key, InputConstants.UNKNOWN);
     }
+  }
+
+  private static void holdingTheScreenshotKey(
+      ClientGameTestContext context, TestSingleplayerContext world, Path file) {
+    teleport(context, world, HELD_Z);
+    int shot = context.computeOnClient(client -> NotebookClient.lastShot());
+    int before = read(file).places().size();
+    context.getInput().holdKey(options -> options.keyScreenshot);
+    context.waitTicks(HOLD_TICKS);
+    context.takeScreenshot("notebook-quick-held");
+    check(context, positions(file).getLast(), HELD_Z, "holding the screenshot key saves the place");
+    context.waitTicks(HOLD_TICKS);
+    context.getInput().releaseKey(options -> options.keyScreenshot);
+    context.waitTicks(SETTLE_TICKS);
+    check(context, read(file).places().size(), before + 1, "once");
+    check(
+        context,
+        context.computeOnClient(client -> NotebookClient.lastShot()),
+        shot,
+        "and takes no screenshot");
+    context.getInput().pressKey(options -> options.keyScreenshot);
+    context.waitFor(client -> NotebookClient.lastShot() != shot);
+    check(context, read(file).places().size(), before + 1, "a tap only takes one");
+  }
+
+  /** From the place's editor: a line for the player alone, and a message for everyone. */
+  private static void inTheChat(ClientGameTestContext context, Path file) {
+    Place place = read(file).places().getLast();
+    String line = place.name() + ": 800, 200, " + FORTRESS_Z + " · Overworld";
+    List<String> everyone = new CopyOnWriteArrayList<>();
+    ServerMessageEvents.CHAT_MESSAGE.register(
+        (message, sender, params) -> everyone.add(message.signedContent()));
+    openFromPauseMenu(context);
+    click(context, guiPoint(context, NotebookScreen::placesRow));
+    context.waitTicks(SETTLE_TICKS);
+    click(context, guiPoint(context, screen -> screen.placeRowCentre(3)));
+    context.waitForScreen(PlaceEditScreen.class);
+    context.waitTicks(SETTLE_TICKS);
+    checkButtonsFit(context);
+    context.clickScreenButton("notebook.place.chat.self");
+    context.waitTicks(SETTLE_TICKS);
+    check(context, everyone, List.of(), "nobody else is told");
+    context.takeScreenshot("notebook-place-chat");
+    context.clickScreenButton("notebook.place.chat.all");
+    context.waitTicks(SETTLE_TICKS);
+    check(context, everyone, List.of(line), "everyone is told once");
+    context.setScreen(() -> new ChatScreen("", false));
+    context.waitTicks(SETTLE_TICKS);
+    context.takeScreenshot("notebook-place-chat-lines");
+    context.setScreen(() -> null);
   }
 
   private static void bind(

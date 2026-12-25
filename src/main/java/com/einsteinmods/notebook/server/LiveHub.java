@@ -2,6 +2,8 @@ package com.einsteinmods.notebook.server;
 
 import com.einsteinmods.notebook.core.BoardChange;
 import com.einsteinmods.notebook.core.Card;
+import com.einsteinmods.notebook.core.Followed;
+import com.einsteinmods.notebook.core.ItemRef;
 import com.einsteinmods.notebook.core.JpegSize;
 import com.einsteinmods.notebook.core.LiveCard;
 import com.einsteinmods.notebook.core.LiveColumn;
@@ -16,6 +18,7 @@ import com.einsteinmods.notebook.core.LiveRequest;
 import com.einsteinmods.notebook.core.LiveRole;
 import com.einsteinmods.notebook.core.LiveUpdate;
 import com.einsteinmods.notebook.core.NotebookLimits;
+import com.einsteinmods.notebook.core.Pin;
 import com.einsteinmods.notebook.core.Pointer;
 import com.einsteinmods.notebook.core.ShareRateLimit;
 import com.einsteinmods.notebook.core.StoredBoard;
@@ -59,6 +62,9 @@ import org.jspecify.annotations.Nullable;
  *       when someone opens or closes it). Invited players are not shown until they accept.
  *   <li>Whoever is given a card or a subtask by someone else is told ({@link LiveUpdate.Assigned}),
  *       if they are on the board and online; looking at it or not.
+ *   <li>Whoever pinned a card or a place to their screen ({@link LiveRequest.Follow}) is told what
+ *       it says now when it changes ({@link LiveUpdate.Item}), looking at its board or not, while
+ *       they are on that board.
  *   <li>A picture is part of an album once its file is on disk ({@link Vault#storePhoto}); it is
  *       named and signed here, never by who sends it. Its file goes after the world is saved
  *       without it ({@link Vault#dropPhotos}).
@@ -70,7 +76,9 @@ import org.jspecify.annotations.Nullable;
  * one message each. Per mouse moved (clients send ten per second at most and none when alone;
  * {@link #MAX_POINTS} is the limit), one message encoded and sent to each of the others. The whole
  * board is encoded only when someone opens it, the world saves after a change, or it nears its
- * largest size.
+ * largest size. While someone has something of the board pinned, each change also looks for those
+ * few things in the board before and after it ({@link Pin#MAX} each), and sends one message per
+ * thing that changed.
  */
 public final class LiveHub {
   private static final byte[] NO_CONTENT = new byte[0];
@@ -85,6 +93,9 @@ public final class LiveHub {
 
   /** Boards opened per player: each may send half a megabyte. */
   static final int MAX_OPENINGS = 30;
+
+  /** Times a player tells what they have pinned: one per click on a pin. */
+  static final int MAX_FOLLOWS = 60;
 
   /** Boards made live per player and minute: each writes the save and reads it back. */
   static final int MAX_CREATIONS = 5;
@@ -172,6 +183,10 @@ public final class LiveHub {
     private final Map<UUID, Guest> invited = new LinkedHashMap<>();
     private final Set<UUID> viewers = new LinkedHashSet<>();
     private final Map<String, Person> editors = new HashMap<>();
+
+    /** Who has something of this board pinned to their screen, and the ids of what. */
+    private final Map<UUID, Set<String>> followers = new HashMap<>();
+
     private LiveContent content;
     private long revision;
 
@@ -241,6 +256,7 @@ public final class LiveHub {
   private final ShareRateLimit changes;
   private final ShareRateLimit openings;
   private final ShareRateLimit points;
+  private final ShareRateLimit follows;
   private final ShareRateLimit creations;
   private final ShareRateLimit invitations;
   private final ShareRateLimit assignments;
@@ -264,6 +280,7 @@ public final class LiveHub {
     this.changes = new ShareRateLimit(MAX_CHANGES, WINDOW_MILLIS, clock);
     this.points = new ShareRateLimit(MAX_POINTS, WINDOW_MILLIS, clock);
     this.openings = new ShareRateLimit(MAX_OPENINGS, WINDOW_MILLIS, clock);
+    this.follows = new ShareRateLimit(MAX_FOLLOWS, WINDOW_MILLIS, clock);
     this.creations = new ShareRateLimit(MAX_CREATIONS, MINUTE_MILLIS, clock);
     this.invitations = new ShareRateLimit(MAX_INVITATIONS, MINUTE_MILLIS, clock);
     this.assignments = new ShareRateLimit(MAX_ASSIGNMENTS, MINUTE_MILLIS, clock);
@@ -326,6 +343,7 @@ public final class LiveHub {
       case LiveRequest.Hello() -> hello(from);
       case LiveRequest.View(String board) -> view(from, board);
       case LiveRequest.Unview() -> stopViewing(from.id());
+      case LiveRequest.Follow(List<ItemRef> items) -> follow(from.id(), items);
       case LiveRequest.Point(Pointer pointer) -> point(from.id(), pointer);
       case LiveRequest.Edit(String board, String card) -> edit(from, board, card);
       case LiveRequest.EndEdit(String board, String card) -> {
@@ -395,6 +413,7 @@ public final class LiveHub {
   /** A player left the server: whatever they were editing, looking at or invited to is over. */
   public void disconnected(UUID player) {
     stopViewing(player);
+    unfollow(player);
     for (Shared board : boards.values()) {
       if (board.invited.remove(player) != null) {
         sendMembers(board);
@@ -408,6 +427,7 @@ public final class LiveHub {
   private void hello(Person from) {
     // Said once per connection: nothing of an earlier one goes on, however it ended.
     stopViewing(from.id());
+    unfollow(from.id());
     for (Shared board : boards.values()) {
       if (board.ownerId.equals(from.id())) {
         board.stopping = false;
@@ -478,6 +498,42 @@ public final class LiveHub {
           }
         });
     send(from.id(), new LiveUpdate.Snapshot(id, board.revision, editors), board.contentJson());
+  }
+
+  /** What a player has pinned now, in place of what they said before. */
+  private void follow(UUID player, List<ItemRef> items) {
+    if (!follows.tryAcquire(player)) {
+      return;
+    }
+    unfollow(player);
+    send(player, new LiveUpdate.Following());
+    for (ItemRef ref : items) {
+      Shared board = boards.get(ref.board());
+      boolean allowed = board != null && board.ready && board.role(player) != null;
+      Followed now = allowed ? board.content.followed(ref.item()) : Followed.GONE;
+      if (allowed && !now.gone()) {
+        board.followers.computeIfAbsent(player, each -> new LinkedHashSet<>()).add(ref.item());
+      }
+      send(player, new LiveUpdate.Item(ref, now));
+    }
+  }
+
+  private void unfollow(UUID player) {
+    for (Shared board : boards.values()) {
+      board.followers.remove(player);
+    }
+  }
+
+  /** Tells whoever pinned something of this board that it is not as it was {@code before}. */
+  private void tellFollowers(Shared board, LiveContent before) {
+    for (Map.Entry<UUID, Set<String>> follower : board.followers.entrySet()) {
+      for (String item : follower.getValue()) {
+        Followed now = board.content.followed(item);
+        if (!now.equals(before.followed(item))) {
+          send(follower.getKey(), new LiveUpdate.Item(new ItemRef(board.id, item), now));
+        }
+      }
+    }
   }
 
   /** Passes a mouse on to the others looking at the same board; nothing is kept. */
@@ -673,6 +729,7 @@ public final class LiveHub {
     }
     byte[] message =
         LiveMessages.write(new LiveUpdate.Changed(board.id, board.revision + 1, change));
+    LiveContent before = board.content;
     // The message holds everything the change adds, so the board grows by less than its size.
     int bound = board.sizeBound + message.length;
     byte[] json = null;
@@ -700,6 +757,7 @@ public final class LiveHub {
         send(viewer, message, NO_CONTENT);
       }
     }
+    tellFollowers(board, before);
     if (renamed) {
       sendEntry(board, board.ownerId, LiveRole.OWNER);
       board.members.forEach((player, guest) -> sendEntry(board, player, guest.role()));
@@ -937,6 +995,7 @@ public final class LiveHub {
       stopViewing(player);
     }
     board.members.remove(player);
+    board.followers.remove(player);
     touched(board);
     LiveUpdate.Unlisted news =
         new LiveUpdate.Unlisted(

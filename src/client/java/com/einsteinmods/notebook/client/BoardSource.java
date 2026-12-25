@@ -62,6 +62,9 @@ interface BoardSource {
 
     /** Ticks one of its subtasks or clears it, without opening the card. */
     void setSubtaskDone(int subtask, boolean done);
+
+    /** Pins it to this player's game screen, or unpins it. */
+    void togglePin();
   }
 
   /** What a card's editor does with it. */
@@ -100,6 +103,9 @@ interface BoardSource {
 
   /** Who its cards can be given to; {@link Team#NOBODY} for a private board. */
   Team team();
+
+  /** Whether a card is pinned to this player's game screen. Not per frame. */
+  boolean pinned(int column, int index);
 
   /** Whether this player can change it now. */
   boolean editable();

@@ -86,6 +86,11 @@ public final class NotebookLimits {
   /** Times a player may ask for or save their notebook per window: far over what clicking needs. */
   public static final int MAX_NOTEBOOK_REQUESTS = 100;
 
+  /** How often a player may ask which structure they are in. */
+  public static final int MAX_LANDMARK_REQUESTS = 20;
+
+  public static final long LANDMARK_REQUEST_WINDOW_MILLIS = 10_000L;
+
   public static final long NOTEBOOK_REQUEST_WINDOW_MILLIS = 10_000L;
 
   /**

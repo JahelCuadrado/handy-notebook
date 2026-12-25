@@ -21,6 +21,9 @@ import org.jspecify.annotations.Nullable;
  * <p>On a live board a card can also be given to people (in the order they were added), and each
  * subtask to one. Only {@link LiveJson} carries them: a private notebook and a shared copy have
  * nobody to give a card to. Someone may no longer be on the board: whoever draws them checks.
+ *
+ * <p>A card of the player's own notebook can be pinned to the game screen ({@link Pin}, null when
+ * it is not): only the notebook's file carries it, never a share nor a live board.
  */
 public record Card(
     String title,
@@ -30,7 +33,8 @@ public record Card(
     String icon,
     List<Subtask> subtasks,
     String place,
-    List<UUID> people) {
+    List<UUID> people,
+    @Nullable Pin pin) {
   public Card {
     title = NotebookLimits.title(title);
     text = NotebookLimits.text(text);
@@ -62,6 +66,19 @@ public record Card(
     return List.copyOf(kept);
   }
 
+  /** A card not pinned to the game screen. */
+  public Card(
+      String title,
+      String text,
+      boolean done,
+      @Nullable Dye color,
+      String icon,
+      List<Subtask> subtasks,
+      String place,
+      List<UUID> people) {
+    this(title, text, done, color, icon, subtasks, place, people, null);
+  }
+
   /** A card given to nobody. */
   public Card(
       String title,
@@ -91,7 +108,7 @@ public record Card(
   }
 
   public Card withDone(boolean isDone) {
-    return new Card(title, text, isDone, color, icon, subtasks, place, people);
+    return new Card(title, text, isDone, color, icon, subtasks, place, people, pin);
   }
 
   /** The same card with subtask {@code index} ticked or not. */
@@ -99,12 +116,17 @@ public record Card(
     List<Subtask> next = new ArrayList<>(subtasks);
     Subtask old = next.get(index);
     next.set(index, new Subtask(old.text(), isDone, old.person()));
-    return new Card(title, text, done, color, icon, next, place, people);
+    return new Card(title, text, done, color, icon, next, place, people, pin);
+  }
+
+  /** The same card pinned to the game screen there, or not (null). */
+  public Card withPin(@Nullable Pin newPin) {
+    return new Card(title, text, done, color, icon, subtasks, place, people, newPin);
   }
 
   /** The same card linked to the place with this id (empty for none). */
   public Card withPlace(String newPlace) {
-    return new Card(title, text, done, color, icon, subtasks, newPlace, people);
+    return new Card(title, text, done, color, icon, subtasks, newPlace, people, pin);
   }
 
   /** The same card given to nobody, nor any of its subtasks. */
@@ -115,7 +137,7 @@ public record Card(
       given |= subtask.person() != null;
       next.add(new Subtask(subtask.text(), subtask.done()));
     }
-    return given ? new Card(title, text, done, color, icon, next, place) : this;
+    return given ? new Card(title, text, done, color, icon, next, place, List.of(), pin) : this;
   }
 
   /**

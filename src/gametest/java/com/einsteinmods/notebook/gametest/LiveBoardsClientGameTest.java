@@ -880,6 +880,39 @@ public final class LiveBoardsClientGameTest implements FabricClientGameTest {
     asPlayer(world, ALEX, change(LOOKED, new BoardChange.RenameBoard("Plans", "")));
     context.waitTicks(SETTLE_TICKS);
     check(context, live(context), plans, "nothing changed");
+    checkPinned(context, world);
+  }
+
+  /** A shared card on the game screen follows what Alex does with it, the notebook closed. */
+  private static void checkPinned(ClientGameTestContext context, TestSingleplayerContext world) {
+    click(context, guiPoint(context, screen -> screen.cardPin(0, 1)));
+    context.waitFor(client -> NotebookClient.pinBounds(client).length == 1);
+    moveTo(context, guiPoint(context, screen -> screen.cardCentre(0, 0)));
+    context.waitTicks(SETTLE_TICKS);
+    context.takeScreenshot("notebook-pins-shared-board");
+    closeNotebook(context);
+    context.waitTicks(SETTLE_TICKS);
+    context.takeScreenshot("notebook-pins-shared-game");
+    int height = context.computeOnClient(client -> NotebookClient.pinBounds(client)[0][3]);
+    Card changed =
+        new Card(
+            "Beacon",
+            "",
+            false,
+            null,
+            "minecraft:beacon",
+            List.of(new Subtask("Iron", true), new Subtask("Nether star", false)));
+    asPlayer(world, ALEX, new LiveRequest.Edit(LOOKED, "two"));
+    asPlayer(world, ALEX, change(LOOKED, new BoardChange.ReplaceCard("two", changed, null)));
+    context.waitFor(
+        client -> {
+          int[][] pins = NotebookClient.pinBounds(client);
+          return pins.length == 1 && pins[0][3] > height;
+        });
+    context.takeScreenshot("notebook-pins-shared-changed");
+    asPlayer(world, ALEX, change(LOOKED, new BoardChange.DeleteCard("two")));
+    context.waitFor(client -> NotebookClient.pinBounds(client).length == 0);
+    openFromPauseMenu(context);
   }
 
   // ---------------------------------------------------------------------------------------------

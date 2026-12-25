@@ -5,6 +5,7 @@
   "client": [
     "BookEditScreenMixin",
     "LocalPlayerMixin",
+    "MinecraftMixin",
     "ScreenshotMixin"
   ],
   "injectors": {

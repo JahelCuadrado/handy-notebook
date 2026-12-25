@@ -21,6 +21,17 @@ public sealed interface LiveRequest {
   /** Stops looking at any board (and editing any card). */
   record Unview() implements LiveRequest {}
 
+  /**
+   * What this player has pinned to the game screen, all of it each time: from now on they are told
+   * of its changes without looking at its board. Answered with {@link LiveUpdate.Following}, then
+   * one {@link LiveUpdate.Item} each.
+   */
+  record Follow(List<ItemRef> items) implements LiveRequest {
+    public Follow {
+      items = List.copyOf(items);
+    }
+  }
+
   /** This player's mouse is there now, on the board they look at. Not answered. */
   record Point(Pointer pointer) implements LiveRequest {}
 

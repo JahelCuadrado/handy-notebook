@@ -4,6 +4,7 @@ import com.einsteinmods.notebook.core.Compass;
 import com.einsteinmods.notebook.core.Place;
 import com.einsteinmods.notebook.core.PlaceMath;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -22,6 +23,9 @@ import org.jspecify.annotations.Nullable;
  * cached field), no allocation. Nothing runs while the notebook is closed.
  */
 final class PlayerSpot {
+  /** Farther places are rare enough to have their distance cut. */
+  private static final long WIDE_DISTANCE = 99_999;
+
   private @Nullable ResourceKey<Level> dimensionKey;
   private String dimension = "";
   private boolean present;
@@ -101,6 +105,25 @@ final class PlayerSpot {
   }
 
   /**
+   * The width of the longest {@link #distanceTo} up to {@link #WIDE_DISTANCE} blocks, in the
+   * player's language. Builds text: for layouts, never per frame.
+   */
+  static int widestDistance(Font font) {
+    int widest = 0;
+    for (Compass direction : Compass.values()) {
+      widest = Math.max(widest, font.width(distance(WIDE_DISTANCE, direction)));
+    }
+    return widest;
+  }
+
+  private static Component distance(long blocks, Compass direction) {
+    return Component.translatable(
+        blocks == 1 ? "notebook.place.distance.one" : "notebook.place.distance.many",
+        blocks,
+        Component.translatable("notebook.direction." + direction.id()));
+  }
+
+  /**
    * "120 blocks · South" (or "You are here") from the player to a place in the same dimension; null
    * in another dimension. Builds text: call only when {@link #stamp} changed.
    */
@@ -113,9 +136,6 @@ final class PlayerSpot {
     if (direction == null) {
       return Component.translatable("notebook.place.here");
     }
-    return Component.translatable(
-        blocks == 1 ? "notebook.place.distance.one" : "notebook.place.distance.many",
-        blocks,
-        Component.translatable("notebook.direction." + direction.id()));
+    return distance(blocks, direction);
   }
 }

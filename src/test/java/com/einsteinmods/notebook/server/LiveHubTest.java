@@ -9,6 +9,8 @@ import com.einsteinmods.notebook.core.Board;
 import com.einsteinmods.notebook.core.BoardChange;
 import com.einsteinmods.notebook.core.Card;
 import com.einsteinmods.notebook.core.Column;
+import com.einsteinmods.notebook.core.Followed;
+import com.einsteinmods.notebook.core.ItemRef;
 import com.einsteinmods.notebook.core.JpegSizeTest;
 import com.einsteinmods.notebook.core.LiveContent;
 import com.einsteinmods.notebook.core.LiveJson;
@@ -1045,5 +1047,82 @@ class LiveHubTest {
       replace(world, BEA, card, given());
     }
     assertEquals(LiveHub.MAX_ASSIGNMENTS, world.got(CARL, LiveUpdate.Assigned.class).size());
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Pinned to the game screen.
+
+  private static List<LiveUpdate.Item> items(World world, LiveHub.Person who) {
+    return world.got(who, LiveUpdate.Item.class);
+  }
+
+  @Test
+  void whoPinnedACardIsToldOfItsChangesWithoutLooking() {
+    World world = shared();
+    ItemRef one = new ItemRef(world.board(), world.card(0, 0));
+    String two = world.card(0, 1);
+    String done = world.content(ALEX).columns().get(1).id();
+    world.ask(CARL, new LiveRequest.Unview());
+    world.ask(CARL, new LiveRequest.Follow(List.of(one)));
+    assertEquals(1, world.got(CARL, LiveUpdate.Following.class).size());
+    assertEquals("One", items(world, CARL).getLast().now().card().title());
+
+    change(world, BEA, 1, new BoardChange.TickCard(two, true));
+    change(world, BEA, 2, new BoardChange.RenameBoard("Other", ""));
+    change(world, BEA, 3, new BoardChange.MoveCard(one.item(), done, ""));
+    assertEquals(1, items(world, CARL).size(), "nothing it says changed");
+
+    change(world, BEA, 4, new BoardChange.TickCard(one.item(), true));
+    assertEquals(2, items(world, CARL).size());
+    assertTrue(items(world, CARL).getLast().now().card().done());
+    assertTrue(items(world, ALEX).isEmpty(), "only who pinned it");
+
+    change(world, BEA, 5, new BoardChange.DeleteCard(one.item()));
+    assertEquals(new LiveUpdate.Item(one, Followed.GONE), items(world, CARL).getLast());
+  }
+
+  @Test
+  void aPinnedPlaceAndTheOneOfAPinnedCardAreFollowed() {
+    World world = new World();
+    Place farm = new Place("farm", "Farm", 1, 2, 3, Place.OVERWORLD, "", null);
+    world.ask(
+        ALEX,
+        new LiveRequest.Create(1, List.of(), LiveKind.PLACES),
+        LiveJson.write(LiveContent.ofPlaces("Farms", "", List.of(farm))));
+    ItemRef ref = new ItemRef(world.board(), "farm");
+    world.ask(ALEX, new LiveRequest.Follow(List.of(ref)));
+    assertEquals(new Followed(null, farm), items(world, ALEX).getLast().now());
+    Place moved = new Place("farm", "Farm", 9, 2, 3, Place.OVERWORLD, "", null);
+    change(world, ALEX, 2, new BoardChange.ReplacePlace(moved));
+    assertEquals(new Followed(null, moved), items(world, ALEX).getLast().now());
+  }
+
+  @Test
+  void nobodyFollowsABoardTheyAreNotOn() {
+    World world = shared();
+    ItemRef one = new ItemRef(world.board(), world.card(0, 0));
+    world.ask(BEA, new LiveRequest.Follow(List.of(one)));
+    world.ask(ALEX, new LiveRequest.Remove(world.board(), BEA.id()));
+    change(world, ALEX, 1, new BoardChange.TickCard(one.item(), true));
+    assertEquals(1, items(world, BEA).size(), "taken out: told nothing more");
+    world.ask(BEA, new LiveRequest.Follow(List.of(one)));
+    assertEquals(new LiveUpdate.Item(one, Followed.GONE), items(world, BEA).getLast());
+    change(world, ALEX, 2, new BoardChange.TickCard(one.item(), false));
+    assertEquals(2, items(world, BEA).size());
+  }
+
+  @Test
+  void unpinningLeavingAndComingBackStopFollowing() {
+    World world = shared();
+    ItemRef one = new ItemRef(world.board(), world.card(0, 0));
+    world.ask(BEA, new LiveRequest.Follow(List.of(one)));
+    world.ask(BEA, new LiveRequest.Follow(List.of()));
+    world.ask(CARL, new LiveRequest.Follow(List.of(one)));
+    world.leaves(CARL);
+    world.online.put(CARL.id(), CARL.name());
+    world.ask(CARL, new LiveRequest.Hello());
+    change(world, ALEX, 1, new BoardChange.TickCard(one.item(), true));
+    assertEquals(1, items(world, BEA).size());
+    assertEquals(1, items(world, CARL).size());
   }
 }

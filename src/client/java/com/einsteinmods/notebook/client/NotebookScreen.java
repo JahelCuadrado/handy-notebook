@@ -24,6 +24,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -48,17 +49,26 @@ public final class NotebookScreen extends Screen {
   private static final int BOARD_ROW_HEIGHT = 18;
   private static final int ICON_SIZE = 16;
   private static final int ICON_TEXT_GAP = 4;
+
+  /** How far above the point it is given vanilla puts a tooltip (DefaultTooltipPositioner). */
+  private static final int TOOLTIP_RISE = 12;
+
   private static final int BOARD_ICON_X = 12;
   private static final int BOARD_TEXT_X = 20;
-  private static final int BOARD_ICON_GAP = 2;
+  private static final int BOARD_ICON_GAP = 3;
 
-  /** The empty square and its plus sign where the open row's icon would go. */
-  private static final int SLOT_INSET = 2;
+  /** From the left of the open section's arrow to its ribbon's end. */
+  private static final int ARROW_ROOM = 15;
 
-  private static final int SLOT_PLUS = 6;
+  /** The names under a section, less than its own. */
+  private static final float SMALL_TEXT = 0.875F;
 
-  /** Where names start, with an icon or without: they stay in line. */
-  private static final int ICON_TEXT_X = BOARD_ICON_X + ICON_SIZE + BOARD_ICON_GAP;
+  /** What a row shows until the player picks an icon for it; never stored. */
+  private static final ItemStack BOARD_ICON = new ItemStack(Items.BOOKSHELF);
+
+  private static final ItemStack NOTE_BOARD_ICON = new ItemStack(Items.FEATHER);
+  private static final ItemStack PLACES_ICON = new ItemStack(Items.MAP);
+  private static final ItemStack PHOTOS_ICON = new ItemStack(Items.ITEM_FRAME);
 
   /** Where the pages meet, a little past the sidebar. */
   private static final int FOLD = SIDEBAR_WIDTH + 3;
@@ -77,8 +87,6 @@ public final class NotebookScreen extends Screen {
 
   private static final int ROW_RIGHT = SIDEBAR_WIDTH - 6;
 
-  private static final int NAME_ROOM = ROW_RIGHT - 1 - ICON_TEXT_X;
-
   private static final String ELLIPSIS = "…";
   private static final Component NEW_BOARD = Component.translatable("notebook.board.new");
   private static final Component OWN_PLACES = Component.translatable("notebook.place.own");
@@ -91,6 +99,8 @@ public final class NotebookScreen extends Screen {
 
   private static final Component SETTINGS = Component.translatable("notebook.settings");
   private static final Component PICK_ICON = Component.translatable("notebook.icon.title");
+  private static final Component FOLD_ROWS = Component.translatable("notebook.section.fold");
+  private static final Component UNFOLD = Component.translatable("notebook.section.unfold");
   private static final int SETTINGS_BUTTON_HEIGHT = 20;
 
   /** Marks a live board in the sidebar, like the Share icon of a column. */
@@ -116,9 +126,8 @@ public final class NotebookScreen extends Screen {
    * A row of the sidebar.
    *
    * @param arg which section or board
-   * @param icon the board's, empty for none
-   * @param canSetIcon whether a click on its icon (or on the empty square there) changes it: the
-   *     open one, if this player may
+   * @param icon the board's, or its kind's when it has none; empty for the "+ New …" rows
+   * @param canSetIcon whether a click on its icon changes it: the open one, if this player may
    * @param tooltip whose live board it is, or a name that was cut; null for the others
    */
   private record SidebarRow(
@@ -130,7 +139,23 @@ public final class NotebookScreen extends Screen {
       ItemStack icon,
       boolean selected,
       boolean canSetIcon,
-      @Nullable Component tooltip) {}
+      @Nullable Component tooltip) {
+    private SidebarRow at(int newTop) {
+      return new SidebarRow(kind, arg, newTop, height, text, icon, selected, canSetIcon, tooltip);
+    }
+  }
+
+  /** The letter of the rows under a section, against the section's own. */
+  private float rowTextScale = 1F;
+
+  /** The icons of those rows, against a whole one: {@link #iconScale}. */
+  private float rowIconScale = 1F;
+
+  /** Where the names of those rows start, with an icon or without: they stay in line. */
+  private int rowTextX;
+
+  /** Whether the open section's rows are put away; the next section opened shows its own. */
+  private boolean folded;
 
   private final @Nullable Screen parent;
   private final NotebookStore store;
@@ -382,6 +407,10 @@ public final class NotebookScreen extends Screen {
 
   private void refreshSidebar() {
     rows.clear();
+    // At GUI scale 1 a smaller letter would lose whole lines of its pixels.
+    rowTextScale = minecraft.getWindow().getGuiScale() == 1 ? 1F : SMALL_TEXT;
+    rowIconScale = iconScale(minecraft.getWindow().getGuiScale());
+    rowTextX = BOARD_ICON_X + rowIconSize() + BOARD_ICON_GAP;
     sidebarContentHeight = SIDEBAR_PADDING;
     for (Section each : SECTIONS) {
       addRow(Row.SECTION, each.ordinal(), each.displayName().getVisualOrderText(), section == each);
@@ -407,8 +436,35 @@ public final class NotebookScreen extends Screen {
             NEW_PHOTOS);
       }
     }
+    if (folded) {
+      putRowsAway();
+    }
     sidebarContentHeight += SIDEBAR_PADDING;
     sidebarScroll = ScrollRange.clamp(sidebarScroll, sidebarContentHeight, sidebarViewHeight());
+  }
+
+  /** Leaves only the sections. */
+  private void putRowsAway() {
+    rows.removeIf(row -> row.kind() != Row.SECTION);
+    sidebarContentHeight = SIDEBAR_PADDING;
+    for (int index = 0; index < rows.size(); index++) {
+      SidebarRow row = rows.get(index);
+      rows.set(index, row.at(sidebarContentHeight));
+      sidebarContentHeight += row.height();
+    }
+  }
+
+  /**
+   * About two thirds, but always a whole number of screen pixels per pixel of the icon: anything
+   * between makes some of its pixels bigger than others. At GUI scale 2 only half would do, too
+   * small to tell what it is: there, as at 1, it stays whole.
+   */
+  private static float iconScale(int guiScale) {
+    return (float) Math.ceilDiv(guiScale * 2, 3) / guiScale;
+  }
+
+  private int rowIconSize() {
+    return Math.round(ICON_SIZE * rowIconScale);
   }
 
   private void addBoardRows() {
@@ -462,7 +518,7 @@ public final class NotebookScreen extends Screen {
         settings.ownIcon(kind),
         open,
         open,
-        font.width(name) > NAME_ROOM ? own : null);
+        font.width(name) > nameRoom() ? own : null);
     addLiveRows(sharedRow, kind);
     addRow(newRow, 0, add.getVisualOrderText(), false);
   }
@@ -493,17 +549,33 @@ public final class NotebookScreen extends Screen {
       boolean selected,
       boolean canSetIcon,
       @Nullable Component tooltip) {
+    ItemStack own = Looks.icon(icon);
     addRow(
         new SidebarRow(
             kind,
             arg,
             sidebarContentHeight,
             BOARD_ROW_HEIGHT,
-            fit(name, NAME_ROOM),
-            Looks.icon(icon),
+            fit(name, nameRoom()),
+            own.isEmpty() ? defaultIcon(kind) : own,
             selected,
             canSetIcon,
             tooltip));
+  }
+
+  /** How wide a name may be before it is drawn at {@link #rowTextScale}. */
+  private int nameRoom() {
+    return (int) ((ROW_RIGHT - 1 - rowTextX) / rowTextScale);
+  }
+
+  private static ItemStack defaultIcon(Row kind) {
+    return switch (kind) {
+      case BOARD, LIVE_BOARD -> BOARD_ICON;
+      case NOTE_BOARD -> NOTE_BOARD_ICON;
+      case OWN_PLACES, LIVE_PLACES -> PLACES_ICON;
+      case OWN_PHOTOS, LIVE_PHOTOS -> PHOTOS_ICON;
+      case SECTION, NEW_BOARD, NEW_NOTE_BOARD, NEW_PLACES, NEW_PHOTOS -> ItemStack.EMPTY;
+    };
   }
 
   private void addRow(Row kind, int arg, FormattedCharSequence text, boolean selected) {
@@ -533,8 +605,15 @@ public final class NotebookScreen extends Screen {
   // ---------------------------------------------------------------------------------------------
   // Sidebar actions.
 
+  /** Opens a section; the one already open puts its rows away, or takes them out again. */
   private void selectSection(Section next) {
     view().cancelPress();
+    if (next == section) {
+      folded = !folded;
+      refresh();
+      return;
+    }
+    folded = false;
     section = next;
     rebuildWidgets();
   }
@@ -682,8 +761,8 @@ public final class NotebookScreen extends Screen {
     return true;
   }
 
-  private static boolean onIcon(int x) {
-    return x >= BOARD_ICON_X && x < BOARD_ICON_X + ICON_SIZE;
+  private boolean onIcon(int x) {
+    return x >= BOARD_ICON_X && x < BOARD_ICON_X + rowIconSize();
   }
 
   /** Choosing an icon for what is open, its name untouched. */
@@ -883,32 +962,53 @@ public final class NotebookScreen extends Screen {
             textY,
             open ? BookLook.ribbonText() : BookLook.ink(),
             BookLook.textShadow());
+        if (open) {
+          int arrowY = top + (row.height() - BookLook.ARROW_SIZE) / 2;
+          BookLook.arrow(graphics, ROW_RIGHT - ARROW_ROOM, arrowY, !folded);
+        }
+        if (open && index == hovered) {
+          // Past the ribbon's end, not at the mouse: it would cover the arrow.
+          graphics.setTooltipForNextFrame(
+              font, folded ? UNFOLD : FOLD_ROWS, ROW_RIGHT, textY + TOOLTIP_RISE);
+        }
         continue;
       }
       boolean overIcon = index == hovered && row.canSetIcon() && onIcon(mouseX);
+      int iconSize = rowIconSize();
+      iconY = top + (row.height() - iconSize) / 2;
       if (overIcon) {
         graphics.fill(
-            BOARD_ICON_X, iconY, BOARD_ICON_X + ICON_SIZE, iconY + ICON_SIZE, BookLook.hoverWash());
+            BOARD_ICON_X - 1,
+            iconY - 1,
+            BOARD_ICON_X + iconSize + 1,
+            iconY + iconSize + 1,
+            BookLook.hoverWash());
       }
       if (!row.icon().isEmpty()) {
-        graphics.item(row.icon(), BOARD_ICON_X, iconY);
-      } else if (row.canSetIcon()) {
-        extractEmptySlot(graphics, BOARD_ICON_X, iconY);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(BOARD_ICON_X, iconY);
+        graphics.pose().scale(rowIconScale);
+        graphics.item(row.icon(), 0, 0);
+        graphics.pose().popMatrix();
       }
       int color =
           switch (row.kind()) {
             case LIVE_BOARD, LIVE_PLACES, LIVE_PHOTOS -> BookLook.tealInk();
-            case NEW_PLACES, NEW_PHOTOS -> canAddLive ? BookLook.blueInk() : BookLook.disabledInk();
-            case NEW_BOARD -> canAddBoard ? BookLook.blueInk() : BookLook.disabledInk();
-            case NEW_NOTE_BOARD -> canAddNoteBoard ? BookLook.blueInk() : BookLook.disabledInk();
+            case NEW_PLACES, NEW_PHOTOS -> BookLook.addInk(canAddLive, index == hovered);
+            case NEW_BOARD -> BookLook.addInk(canAddBoard, index == hovered);
+            case NEW_NOTE_BOARD -> BookLook.addInk(canAddNoteBoard, index == hovered);
             default -> BookLook.ink();
           };
       int textX =
           switch (row.kind()) {
             case NEW_BOARD, NEW_NOTE_BOARD, NEW_PLACES, NEW_PHOTOS -> BOARD_TEXT_X;
-            default -> ICON_TEXT_X;
+            default -> rowTextX;
           };
-      graphics.text(font, row.text(), textX, textY, color, BookLook.textShadow());
+      graphics.pose().pushMatrix();
+      graphics.pose().translate(textX, rowTextScale == 1F ? textY : textY + 1);
+      graphics.pose().scale(rowTextScale);
+      graphics.text(font, row.text(), 0, 0, color, BookLook.textShadow());
+      graphics.pose().popMatrix();
       Component tooltip = overIcon ? PICK_ICON : row.tooltip();
       if (index == hovered && tooltip != null) {
         graphics.setTooltipForNextFrame(font, tooltip, mouseX, mouseY);
@@ -926,24 +1026,6 @@ public final class NotebookScreen extends Screen {
           BookLook.textShadow());
       noticeY += LINE_HEIGHT;
     }
-  }
-
-  /** A square with a plus sign: here goes an icon. */
-  private static void extractEmptySlot(GuiGraphicsExtractor graphics, int x, int y) {
-    int color = BookLook.fadedInk();
-    int left = x + SLOT_INSET;
-    int top = y + SLOT_INSET;
-    int right = x + ICON_SIZE - SLOT_INSET;
-    int bottom = y + ICON_SIZE - SLOT_INSET;
-    graphics.fill(left, top, right, top + 1, color);
-    graphics.fill(left, bottom - 1, right, bottom, color);
-    graphics.fill(left, top + 1, left + 1, bottom - 1, color);
-    graphics.fill(right - 1, top + 1, right, bottom - 1, color);
-    int plus = (ICON_SIZE - SLOT_PLUS) / 2;
-    int middle = ICON_SIZE / 2 - 1;
-    graphics.fill(x + plus, y + middle, x + plus + SLOT_PLUS, y + middle + 2, color);
-    graphics.fill(x + middle, y + plus, x + middle + 2, y + middle, color);
-    graphics.fill(x + middle, y + middle + 2, x + middle + 2, y + plus + SLOT_PLUS, color);
   }
 
   private void extractHint(GuiGraphicsExtractor graphics) {
@@ -1199,7 +1281,7 @@ public final class NotebookScreen extends Screen {
     for (SidebarRow row : rows) {
       if (row.canSetIcon()) {
         return new int[] {
-          BOARD_ICON_X + ICON_SIZE / 2, row.top() - sidebarScroll + row.height() / 2
+          BOARD_ICON_X + rowIconSize() / 2, row.top() - sidebarScroll + row.height() / 2
         };
       }
     }
@@ -1267,6 +1349,21 @@ public final class NotebookScreen extends Screen {
   /** Makes every distance shown be remade on the next frame, as when the player moves. */
   public void forgetDistances() {
     spot.forget();
+  }
+
+  /** GUI position of a card's pin. */
+  public int[] cardPin(int column, int card) {
+    return boardView.cardPin(column, card);
+  }
+
+  /** GUI position of a sticky note's pin. */
+  public int[] notePin(int note) {
+    return notesView.notePin(note);
+  }
+
+  /** GUI position of the pin of a place's row or tile. */
+  public int[] placePin(int place) {
+    return placesView.pin(place);
   }
 
   /** GUI position of the middle of sticky note {@code note} (bottom to top order). */

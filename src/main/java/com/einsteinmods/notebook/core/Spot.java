@@ -7,10 +7,16 @@ import org.jspecify.annotations.Nullable;
  * Where the player stood at one moment, to save it as a place without asking anything.
  *
  * @param dimension the dimension's id
- * @param name what to call the place: its biome, in the player's language
+ * @param name what to call the place: its structure or biome, in the player's language
+ * @param icon an item id, or empty for none
  */
-public record Spot(int x, int y, int z, String dimension, String name) {
+public record Spot(int x, int y, int z, String dimension, String name, String icon) {
   private static final int FIRST_REPEAT = 2;
+
+  /** The same block under another name and icon. */
+  public Spot called(String newName, String newIcon) {
+    return new Spot(x, y, z, dimension, newName, newIcon);
+  }
 
   /** The place already saved at this very block, or null. */
   public @Nullable Place savedIn(List<Place> places) {
@@ -27,7 +33,7 @@ public record Spot(int x, int y, int z, String dimension, String name) {
 
   /** A new place here, with a number after its name if one of {@code places} has it already. */
   public Place toPlace(List<Place> places) {
-    return new Place(Place.newId(), freeName(places), x, y, z, dimension, "", null);
+    return new Place(Place.newId(), freeName(places), x, y, z, dimension, icon, null);
   }
 
   private String freeName(List<Place> places) {

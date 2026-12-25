@@ -294,6 +294,30 @@ def work_notebook():
     save(image, OUT.parent / "item/work_notebook.png")
 
 
+PIN_SHAPE = (
+    "...ooo...",
+    "..ollbo..",
+    ".ollbbdo.",
+    ".olbbbdo.",
+    ".obbbddo.",
+    "..odddo..",
+    "...ono...",
+    "....n....",
+    "....n....",
+)
+
+
+def pushpin(name, ramp, needle):
+    """A pin with a ball for a head: red when pinned, only paper when not."""
+    colours = {"o": ramp[0], "d": ramp[1], "b": ramp[2], "l": ramp[3], "n": needle}
+    image = new(9, 9)
+    for y, row in enumerate(PIN_SHAPE):
+        for x, key in enumerate(row):
+            if key != ".":
+                put(image, x, y, colours[key])
+    save(image, SPRITES / f"{name}.png")
+
+
 def slip(pages):
     """The cards' paper on its own, repeated under a place or a photo of any size."""
     save(paper(128, 128, pages.card, 2, 80, 23), OUT / pages.folder / "slip.png")
@@ -316,3 +340,6 @@ button("dark/button_highlighted", (232, 180, 134), (128, 106, 84), (98, 80, 66),
 button("dark/button_disabled", (28, 23, 22), (58, 48, 43), (50, 41, 37), (43, 35, 32))
 note_corner()
 work_notebook()
+pushpin("pinned", ((84, 18, 24), (158, 36, 36), (206, 56, 48), (244, 132, 108)), (96, 92, 100))
+pushpin("unpinned", ((104, 76, 46), (214, 196, 160), (236, 224, 196), (253, 248, 234)), (104, 76, 46))
+pushpin("dark/unpinned", ((196, 170, 130), (79, 66, 56), (88, 74, 62), (112, 94, 78)), (196, 170, 130))

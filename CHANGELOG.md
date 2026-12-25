@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0+26.4 (beta) — 2026-12-25
+
+- **Pin things to your screen:** keep up to five cards, sticky notes and places in sight while you play.
+  Point at one and click its pin. What you share live stays up to date there.
+- Drag pinned things anywhere, close them or make them see-through with the inventory, the chat or the
+  pause menu open. A key of your choice hides them all.
+- **Hold F2 to save where you are.** A tap still takes a screenshot.
+- Places are named after the structure you are in, such as a village or a fortress, with a matching icon.
+- Send a saved place to the chat, only for you or for everyone.
+- Fold a section's list away by clicking the open section.
+- A calmer sidebar, and an icon on every board, list and album from the start.
+- To pin shared things or name places after structures, the server needs this version too.
+
 ## 0.1.0+26.4 (beta) — 2026-12-24
 
 - Runs on Minecraft 26.4, with the same features as 0.1.0 for 26.3.

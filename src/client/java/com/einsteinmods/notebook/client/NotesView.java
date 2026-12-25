@@ -4,6 +4,7 @@ import com.einsteinmods.notebook.core.NoteBoard;
 import com.einsteinmods.notebook.core.Notebook;
 import com.einsteinmods.notebook.core.NotebookLimits;
 import com.einsteinmods.notebook.core.Occlusion;
+import com.einsteinmods.notebook.core.Pin;
 import com.einsteinmods.notebook.core.ScrollRange;
 import com.einsteinmods.notebook.core.SharedContent;
 import com.einsteinmods.notebook.core.StickyNote;
@@ -45,7 +46,7 @@ final class NotesView implements SectionView {
   private static final int SCROLL_BAR_THICKNESS = 2;
   private static final int SCROLL_STEP = 16;
   private static final int DRAG_THRESHOLD = 4;
-  private static final int NOTE_WIDTH = 96;
+  static final int NOTE_WIDTH = 96;
   private static final int NOTE_HEIGHT = 72;
   private static final int NOTE_PADDING = 4;
   private static final int BAND_HEIGHT = 4;
@@ -63,8 +64,9 @@ final class NotesView implements SectionView {
   private static final int NEW_NOTE_STEP = 12;
   private static final int NEW_NOTE_STEPS = 8;
   private static final int NONE = -1;
+
   private static final String ELLIPSIS = "…";
-  private static final int ALL_LINES = -1;
+  static final int ALL_LINES = -1;
 
   private static final int OPAQUE = 0xFF000000;
   private static final int BYTE = 0xFF;
@@ -90,6 +92,10 @@ final class NotesView implements SectionView {
   private int[] noteY = new int[0];
   private int[] noteColor = new int[0];
   private int[] bandColor = new int[0];
+
+  /** Which are pinned to the game screen. */
+  private boolean[] notePinned = new boolean[0];
+
   private int[] textColor = new int[0];
   private NoteView[] noteViews = new NoteView[0];
 
@@ -200,6 +206,7 @@ final class NotesView implements SectionView {
     noteY = new int[count];
     noteColor = new int[count];
     bandColor = new int[count];
+    notePinned = new boolean[count];
     textColor = new int[count];
     noteViews = new NoteView[count];
     Map<StickyNote, NoteView> cache = new IdentityHashMap<>();
@@ -211,6 +218,7 @@ final class NotesView implements SectionView {
       noteY[index] = note.y();
       noteColor[index] = Looks.color(note.color());
       bandColor[index] = darker(noteColor[index]);
+      notePinned[index] = note.pin() != null;
       textColor[index] = Looks.textColorOn(note.color());
       NoteView view = viewCache.get(note);
       if (view == null) {
@@ -262,7 +270,7 @@ final class NotesView implements SectionView {
   }
 
   /** The note's colour three quarters as bright, for its top band. */
-  private static int darker(int color) {
+  static int darker(int color) {
     int red = (color >> RED_SHIFT & BYTE) * SHADE_NUMERATOR / SHADE_DENOMINATOR;
     int green = (color >> GREEN_SHIFT & BYTE) * SHADE_NUMERATOR / SHADE_DENOMINATOR;
     int blue = (color & BYTE) * SHADE_NUMERATOR / SHADE_DENOMINATOR;
@@ -273,26 +281,32 @@ final class NotesView implements SectionView {
    * Wraps a note's text to its width, keeping the lines that fit; when some text is left out, the
    * last line shown ends with an ellipsis.
    */
-  private NoteView noteView(StickyNote note) {
-    String text = note.text();
+  static List<FormattedCharSequence> lines(Font font, String text, int most) {
     String shownText = NotebookLimits.cut(text, SHOWN_CHARS);
     int width = NOTE_WIDTH - NOTE_PADDING * 2;
     List<FormattedText> wrapped = font.getSplitter().splitLines(shownText, width, Style.EMPTY);
-    int count = Math.min(wrapped.size(), MAX_LINES);
-    boolean cut = wrapped.size() > MAX_LINES || shownText.length() < text.length();
+    int count = Math.min(wrapped.size(), most);
+    boolean cut = wrapped.size() > most || shownText.length() < text.length();
     List<FormattedCharSequence> lines = new ArrayList<>(count);
-    int[] widths = new int[count];
     for (int line = 0; line < count; line++) {
       String content = wrapped.get(line).getString(SHOWN_CHARS);
       if (cut && line == count - 1) {
         content =
             font.plainSubstrByWidth(content, Math.max(0, width - font.width(ELLIPSIS))) + ELLIPSIS;
       }
-      FormattedCharSequence shown = Component.literal(content).getVisualOrderText();
-      lines.add(shown);
-      widths[line] = font.width(shown);
+      lines.add(Component.literal(content).getVisualOrderText());
     }
-    return new NoteView(List.copyOf(lines), widths);
+    return List.copyOf(lines);
+  }
+
+  private NoteView noteView(StickyNote note) {
+    List<FormattedCharSequence> lines = lines(font, note.text(), MAX_LINES);
+    return new NoteView(lines, lines.stream().mapToInt(font::width).toArray());
+  }
+
+  /** How tall a note that ends with its text is. */
+  static int heightOf(int lines) {
+    return BAND_HEIGHT + NOTE_PADDING * 2 + lines * LINE_HEIGHT;
   }
 
   private int viewWidth() {
@@ -392,6 +406,15 @@ final class NotesView implements SectionView {
             screen, note, edited -> replace(note, edited), () -> remove(note), store.editable()));
   }
 
+  private void togglePin(int index) {
+    StickyNote note = corkboard().notes().get(index);
+    Pin next = store.toggled(note.pin());
+    if (next != note.pin()) {
+      replace(note, note.withPin(next));
+      screen.layOut();
+    }
+  }
+
   /** Replaces {@code note} wherever it is now (by identity), if it is still there. */
   private void replace(StickyNote note, StickyNote edited) {
     int index = indexOf(note);
@@ -446,6 +469,10 @@ final class NotesView implements SectionView {
     }
     if (!editable) {
       editNote(note); // Read-only: opened to read, never dragged.
+      return true;
+    }
+    if (PinIcon.at(pinLeft(noteLeft(note)), noteTop(note), x, y)) {
+      togglePin(note);
       return true;
     }
     pressNote = note;
@@ -553,6 +580,7 @@ final class NotesView implements SectionView {
       if (!(dragging && note == pressNote) && uncovered[note].length > 0) {
         graphics.nextStratum();
         extractNote(graphics, note, left, top, note == hovered, shownLines[note]);
+        extractPin(graphics, note, left, top, note == hovered && !dragging, mouseX, mouseY);
       }
     }
     graphics.disableScissor();
@@ -585,19 +613,67 @@ final class NotesView implements SectionView {
    */
   private void extractNote(
       GuiGraphicsExtractor graphics, int note, int left, int top, boolean hovered, int lines) {
-    graphics.fill(
-        left + 1, top + 2, left + NOTE_WIDTH + 1, top + NOTE_HEIGHT + 2, BookLook.shadow());
-    graphics.fill(left, top, left + NOTE_WIDTH, top + NOTE_HEIGHT, noteColor[note]);
-    graphics.fill(left, top, left + NOTE_WIDTH, top + BAND_HEIGHT, bandColor[note]);
-    BookLook.noteCorner(graphics, left + NOTE_WIDTH, top + NOTE_HEIGHT);
-    if (hovered) {
-      graphics.outline(left, top, NOTE_WIDTH, NOTE_HEIGHT, BookLook.ink());
+    extractNote(
+        graphics,
+        font,
+        left,
+        top,
+        NOTE_HEIGHT,
+        noteColor[note],
+        bandColor[note],
+        textColor[note],
+        noteViews[note].lines(),
+        lines,
+        hovered,
+        false);
+  }
+
+  private void extractPin(
+      GuiGraphicsExtractor graphics,
+      int note,
+      int left,
+      int top,
+      boolean hovered,
+      int mouseX,
+      int mouseY) {
+    if (hovered && store.editable()) {
+      PinIcon.extractHovered(graphics, font, pinLeft(left), top, notePinned[note], mouseX, mouseY);
+    } else if (notePinned[note]) {
+      PinIcon.extract(graphics, pinLeft(left), top);
     }
-    List<FormattedCharSequence> text = noteViews[note].lines();
+  }
+
+  private static int pinLeft(int noteLeft) {
+    return noteLeft + NOTE_WIDTH - PinIcon.SIZE;
+  }
+
+  static void extractNote(
+      GuiGraphicsExtractor graphics,
+      Font font,
+      int left,
+      int top,
+      int height,
+      int color,
+      int band,
+      int ink,
+      List<FormattedCharSequence> text,
+      int lines,
+      boolean hovered,
+      boolean clear) {
+    int right = left + NOTE_WIDTH;
+    if (!clear) { // It would show through the paper.
+      graphics.fill(left + 1, top + 2, right + 1, top + height + 2, BookLook.shadow());
+    }
+    graphics.fill(left, top + BAND_HEIGHT, right, top + height, BookLook.paper(color, clear));
+    graphics.fill(left, top, right, top + BAND_HEIGHT, BookLook.paper(band, clear));
+    BookLook.noteCorner(graphics, right, top + height, clear);
+    if (hovered) {
+      graphics.outline(left, top, NOTE_WIDTH, height, BookLook.ink());
+    }
     int textY = top + BAND_HEIGHT + NOTE_PADDING;
     for (int line = 0; line < text.size(); line++) {
       if ((lines & 1 << line) != 0) {
-        graphics.text(font, text.get(line), left + NOTE_PADDING, textY, textColor[note], false);
+        graphics.text(font, text.get(line), left + NOTE_PADDING, textY, ink, false);
       }
       textY += LINE_HEIGHT;
     }
@@ -624,5 +700,10 @@ final class NotesView implements SectionView {
   /** GUI position of the middle of note {@code note} (bottom to top order). */
   int[] noteCentre(int note) {
     return new int[] {noteLeft(note) + NOTE_WIDTH / 2, noteTop(note) + NOTE_HEIGHT / 2};
+  }
+
+  /** GUI position of note {@code note}'s pin. */
+  int[] notePin(int note) {
+    return new int[] {pinLeft(noteLeft(note)) + PinIcon.SIZE / 2, noteTop(note) + PinIcon.SIZE / 2};
   }
 }

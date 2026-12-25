@@ -59,27 +59,39 @@ public final class SharedContent {
 
   /** A card, with the place it links to when {@code places} has it. */
   public static SharedContent card(Card card, List<Place> places) {
-    return of(Kind.CARD, new Board(NO_TITLE, List.of(new Column(NO_TITLE, List.of(card)))), places);
+    return of(
+        Kind.CARD,
+        new Board(NO_TITLE, List.of(new Column(NO_TITLE, List.of(card.withPin(null))))),
+        places);
   }
 
   /** A column and its cards, with the places they link to. */
   public static SharedContent column(Column column, List<Place> places) {
-    return of(Kind.COLUMN, new Board(NO_TITLE, List.of(column)), places);
+    return of(Kind.COLUMN, new Board(NO_TITLE, List.of(unpinned(column))), places);
   }
 
   /** A board, with the places its cards link to. */
   public static SharedContent board(Board board, List<Place> places) {
-    return of(Kind.BOARD, board, places);
+    List<Column> columns = board.columns().stream().map(SharedContent::unpinned).toList();
+    return of(Kind.BOARD, new Board(board.title(), board.icon(), columns), places);
+  }
+
+  /** What is pinned to a player's screen is theirs alone: sent or received, a share has no pins. */
+  private static Column unpinned(Column column) {
+    return new Column(
+        column.title(), column.cards().stream().map(card -> card.withPin(null)).toList());
   }
 
   public static SharedContent note(StickyNote note) {
     return new SharedContent(
-        Kind.NOTE, onCorkboard(new NoteBoard(NO_TITLE, NO_ICON, List.of(note))));
+        Kind.NOTE, onCorkboard(new NoteBoard(NO_TITLE, NO_ICON, List.of(note.withPin(null)))));
   }
 
   /** A corkboard with all its notes. */
   public static SharedContent noteBoard(NoteBoard board) {
-    return new SharedContent(Kind.NOTE_BOARD, onCorkboard(board));
+    List<StickyNote> notes = board.notes().stream().map(note -> note.withPin(null)).toList();
+    return new SharedContent(
+        Kind.NOTE_BOARD, onCorkboard(new NoteBoard(board.title(), board.icon(), notes)));
   }
 
   private static Notebook onCorkboard(NoteBoard board) {
@@ -237,7 +249,11 @@ public final class SharedContent {
         List<Board> boards = new ArrayList<>(notebook.boards());
         boards.add(new Board(shared.title(), shared.icon(), columns));
         yield Optional.of(
-            new Notebook(boards, notebook.noteBoards(), placesAdded(notebook.places(), ids)));
+            new Notebook(
+                boards,
+                notebook.noteBoards(),
+                placesAdded(notebook.places(), ids),
+                notebook.itemPins()));
       }
       case NOTE -> {
         int open = Math.clamp(noteBoard, 0, notebook.noteBoards().size() - 1);
@@ -297,7 +313,8 @@ public final class SharedContent {
     Notebook next =
         target.withBoardReplaced(boardIndex, new Board(open.title(), open.icon(), columns));
     return Optional.of(
-        new Notebook(next.boards(), next.noteBoards(), placesAdded(next.places(), ids)));
+        new Notebook(
+            next.boards(), next.noteBoards(), placesAdded(next.places(), ids), next.itemPins()));
   }
 
   private static int columnTitled(Board board, String title) {

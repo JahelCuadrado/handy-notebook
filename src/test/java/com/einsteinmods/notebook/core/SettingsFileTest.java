@@ -1,6 +1,7 @@
 package com.einsteinmods.notebook.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -73,6 +74,22 @@ class SettingsFileTest {
         GRID,
         SettingsFile.parse(
             "{\"places_layout\": \"grid\", \"places_icon\": 1, \"photos_icon\": \"no id!\"}"));
+  }
+
+  @Test
+  void remembersWhetherPinsShow() {
+    Settings hidden = GRID.withPinsShown(false);
+    assertEquals(hidden, SettingsFile.parse(SettingsFile.write(hidden)));
+    assertEquals(hidden.withLook(Look.PLAIN), GRID.withLook(Look.PLAIN).withPinsShown(false));
+    assertTrue(SettingsFile.parse("{\"pins_shown\": 0}").pinsShown());
+  }
+
+  @Test
+  void remembersWhetherPinsAreSeeThrough() {
+    Settings clear = GRID.withPinsClear(true);
+    assertEquals(clear, SettingsFile.parse(SettingsFile.write(clear)));
+    assertEquals(clear.withPinsShown(false), GRID.withPinsShown(false).withPinsClear(true));
+    assertFalse(SettingsFile.parse("{\"pins_clear\": 1}").pinsClear());
   }
 
   @Test

@@ -15,10 +15,9 @@ import org.slf4j.Logger;
 
 /**
  * The player's own {@link Settings}, the same in every world: read from {@value
- * StoragePaths#SETTINGS_FILE} in the game folder the first time the notebook opens (or a screenshot
- * may go to an album), kept in memory, written only when the player changes one. A file that cannot
- * be read or written leaves the default (or the choice made) in memory for this session. Client
- * thread only.
+ * StoragePaths#SETTINGS_FILE} in the game folder the first time the player joins a world, kept in
+ * memory, written only when the player changes one. A file that cannot be read or written leaves
+ * the default (or the choice made) in memory for this session. Client thread only.
  */
 final class SettingsStore {
   private static final Logger LOGGER = LogUtils.getLogger();
@@ -86,6 +85,30 @@ final class SettingsStore {
     if (look != settings.look()) {
       BookLook.use(look);
       save(settings.withLook(look));
+    }
+  }
+
+  /** Whether what is pinned shows on the game screen. */
+  boolean pinsShown() {
+    return settings.pinsShown();
+  }
+
+  /** Remembers whether what is pinned shows and writes the file, if it changed. */
+  void setPinsShown(boolean shown) {
+    if (shown != settings.pinsShown()) {
+      save(settings.withPinsShown(shown));
+    }
+  }
+
+  /** Whether the world shows through what is pinned, unless its own button says otherwise. */
+  boolean pinsClear() {
+    return settings.pinsClear();
+  }
+
+  /** Remembers whether what is pinned is see-through and writes the file, if it changed. */
+  void setPinsClear(boolean clear) {
+    if (clear != settings.pinsClear()) {
+      save(settings.withPinsClear(clear));
     }
   }
 

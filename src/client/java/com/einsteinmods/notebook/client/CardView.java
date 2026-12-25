@@ -38,4 +38,5 @@ record CardView(
     FormattedCharSequence peopleLabel,
     List<FormattedCharSequence> peopleNames,
     int peopleLine,
-    Team.@Nullable Person[] subtaskPeople) {}
+    Team.@Nullable Person[] subtaskPeople,
+    boolean pinned) {}

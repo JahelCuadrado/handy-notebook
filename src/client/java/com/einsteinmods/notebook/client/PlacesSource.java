@@ -1,6 +1,7 @@
 package com.einsteinmods.notebook.client;
 
 import com.einsteinmods.notebook.core.BoardChange;
+import com.einsteinmods.notebook.core.ItemRef;
 import com.einsteinmods.notebook.core.LiveContent;
 import com.einsteinmods.notebook.core.LiveUpdate;
 import com.einsteinmods.notebook.core.Notebook;
@@ -14,6 +15,9 @@ sealed interface PlacesSource {
   List<Place> places();
 
   boolean editable();
+
+  /** The place as something pinned to the game screen names it. */
+  ItemRef ref(Place place);
 
   void add(Place place);
 
@@ -31,6 +35,11 @@ sealed interface PlacesSource {
     @Override
     public List<Place> places() {
       return store.notebook().places();
+    }
+
+    @Override
+    public ItemRef ref(Place place) {
+      return ItemRef.ownPlace(place.id());
     }
 
     @Override
@@ -75,6 +84,11 @@ sealed interface PlacesSource {
     public List<Place> places() {
       LiveContent content = content();
       return content == null ? List.of() : content.places();
+    }
+
+    @Override
+    public ItemRef ref(Place place) {
+      return new ItemRef(entry.board(), place.id());
     }
 
     @Override
