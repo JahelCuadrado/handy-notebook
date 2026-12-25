@@ -44,7 +44,7 @@ loom.runs.matching { it.name == "clientGameTest" }.configureEach {
 // Dev-only recording of the mod page's clips, never part of `build` or the jar: with
 // recordDemoGifs the client GameTest run only records (the other tests skip), in a bigger window,
 // one screenshot per frame; img2webp then makes the clips in docs/media.
-//   ./gradlew --no-daemon recordDemoGifs
+//   ./gradlew --no-daemon recordDemoGifs [-PdemoClip=always-in-sight]
 def recordingDemo = gradle.startParameter.taskNames.any { it.endsWith("recordDemoGifs") }
 def demoFramesDir = layout.buildDirectory.dir("demo-frames").get().asFile.absolutePath
 
@@ -52,6 +52,10 @@ if (recordingDemo) {
 	loom.runs.matching { it.name == "clientGameTest" }.configureEach {
 		programArgs "--width", "1120", "--height", "630", "--username", "Steve"
 		vmArg "-Dnotebook.demoFramesDir=${demoFramesDir}"
+		def onlyClip = providers.gradleProperty("demoClip")
+		if (onlyClip.present) {
+			vmArg "-Dnotebook.demoClip=${onlyClip.get()}"
+		}
 	}
 }
 
